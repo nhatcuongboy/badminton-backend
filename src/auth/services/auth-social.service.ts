@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthTokensService } from './auth-tokens.service';
+import { SocialAvatarService } from './social-avatar.service';
 import { GoogleProfile, IZaloProfile, IFacebookProfile } from '../auth.types';
 
 /** Social sign-in: find-or-create users for Google (incl. One Tap), Zalo, Apple and Facebook. */
@@ -18,7 +19,8 @@ export class AuthSocialService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    private readonly tokens: AuthTokensService
+    private readonly tokens: AuthTokensService,
+    private readonly socialAvatar: SocialAvatarService
   ) {}
 
   /**
@@ -32,11 +34,14 @@ export class AuthSocialService {
 
     if (user) {
       // Update user's image if they don't have one
-      if (!user.image && profile.image) {
-        user = await this.prisma.user.update({
-          where: { id: user.id },
-          data: { image: profile.image },
-        });
+      if (this.socialAvatar.shouldReplace(user.image, profile.image)) {
+        const avatar = await this.socialAvatar.toDurableAvatar(profile.image);
+        if (avatar) {
+          user = await this.prisma.user.update({
+            where: { id: user.id },
+            data: avatar,
+          });
+        }
       }
       return user;
     }
@@ -46,7 +51,7 @@ export class AuthSocialService {
       data: {
         email: profile.email,
         name: profile.name,
-        image: profile.image,
+        ...(await this.socialAvatar.toDurableAvatar(profile.image)),
         role: 'PLAYER',
         emailVerified: new Date(), // Google emails are verified
       },
@@ -146,9 +151,19 @@ export class AuthSocialService {
 
     if (existingAccount?.user) {
       // Update user info if new data is available
-      const updateData: { image?: string; phone?: string } = {};
-      if (!existingAccount.user.image && profile.image) {
-        updateData.image = profile.image;
+      const updateData: {
+        image?: string;
+        imagePublicId?: string;
+        phone?: string;
+      } = {};
+      if (
+        this.socialAvatar.shouldReplace(
+          existingAccount.user.image,
+          profile.image
+        )
+      ) {
+        const avatar = await this.socialAvatar.toDurableAvatar(profile.image);
+        if (avatar) Object.assign(updateData, avatar);
       }
       if (!existingAccount.user.phone && profile.phone) {
         updateData.phone = profile.phone;
@@ -175,7 +190,7 @@ export class AuthSocialService {
         data: {
           email,
           name: profile.name,
-          image: profile.image,
+          ...(await this.socialAvatar.toDurableAvatar(profile.image)),
           phone: profile.phone,
           role: 'PLAYER',
           emailVerified: new Date(),
@@ -325,12 +340,20 @@ export class AuthSocialService {
     });
 
     if (existingAccount?.user) {
-      // Update user image if new data is available and user doesn't have one
-      if (!existingAccount.user.image && profile.image) {
-        return this.prisma.user.update({
-          where: { id: existingAccount.user.id },
-          data: { image: profile.image },
-        });
+      // Fill a missing image, or replace a stored fbcdn URL (it expires)
+      if (
+        this.socialAvatar.shouldReplace(
+          existingAccount.user.image,
+          profile.image
+        )
+      ) {
+        const avatar = await this.socialAvatar.toDurableAvatar(profile.image);
+        if (avatar) {
+          return this.prisma.user.update({
+            where: { id: existingAccount.user.id },
+            data: avatar,
+          });
+        }
       }
       return existingAccount.user;
     }
@@ -348,7 +371,7 @@ export class AuthSocialService {
         data: {
           email,
           name: profile.name,
-          image: profile.image,
+          ...(await this.socialAvatar.toDurableAvatar(profile.image)),
           role: 'PLAYER',
           emailVerified: new Date(),
         },

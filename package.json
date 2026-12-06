@@ -24,7 +24,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "backfill:venue-courts": "ts-node -r tsconfig-paths/register scripts/backfill-venue-court-allocations.ts",
     "venue-photos": "ts-node -r tsconfig-paths/register scripts/venue-photos.ts",
-    "seed:shuttlecocks": "ts-node -r tsconfig-paths/register scripts/seed-shuttlecocks.ts"
+    "seed:shuttlecocks": "ts-node -r tsconfig-paths/register scripts/seed-shuttlecocks.ts",
+    "fix:social-avatars": "ts-node -r tsconfig-paths/register scripts/fix-expiring-social-avatars.ts"
   },
   "dependencies": {
     "@google/genai": "^1.50.1",

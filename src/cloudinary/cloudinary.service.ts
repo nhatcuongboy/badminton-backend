@@ -118,6 +118,33 @@ export class CloudinaryService {
     });
   }
 
+  /**
+   * Copy a remote image (e.g. a social-login profile picture) into our own
+   * avatars folder. Cloudinary fetches the URL itself, so nothing is buffered
+   * here. Facebook/Zalo picture URLs are signed and expire after a few weeks,
+   * which is why they must never be stored as-is.
+   */
+  async uploadAvatarFromUrl(url: string): Promise<CloudinaryUploadResult> {
+    const result = await cloudinary.uploader.upload(url, {
+      folder: 'badminton/avatars',
+      resource_type: 'image',
+      timeout: 10_000,
+      transformation: [
+        { width: 1000, height: 1000, crop: 'fill', gravity: 'face' },
+        { quality: 'auto:best' },
+      ],
+    });
+    return {
+      url: result.url,
+      publicId: result.public_id,
+      secureUrl: result.secure_url,
+      format: result.format,
+      width: result.width,
+      height: result.height,
+      bytes: result.bytes,
+    };
+  }
+
   async uploadClubImage(
     file: Express.Multer.File
   ): Promise<CloudinaryUploadResult> {

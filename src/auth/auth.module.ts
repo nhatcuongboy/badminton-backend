@@ -17,10 +17,13 @@ import { MailModule } from '../mail/mail.module';
 import { AuthTokensService } from './services/auth-tokens.service';
 import { AuthPasswordService } from './services/auth-password.service';
 import { AuthSocialService } from './services/auth-social.service';
+import { SocialAvatarService } from './services/social-avatar.service';
+import { CloudinaryModule } from '../cloudinary/cloudinary.module';
 @Module({
   imports: [
     PrismaModule,
     MailModule,
+    CloudinaryModule,
     PassportModule,
     ConfigModule,
     JwtModule.registerAsync({
@@ -37,6 +40,7 @@ import { AuthSocialService } from './services/auth-social.service';
     AuthTokensService,
     AuthPasswordService,
     AuthSocialService,
+    SocialAvatarService,
     JwtStrategy,
     LocalStrategy,
     GoogleStrategy,
