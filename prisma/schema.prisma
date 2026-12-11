@@ -42,6 +42,7 @@ model User {
   playerRecords                  Player[]
   hostedSessions                 Session[]                        @relation("HostedSessions")
   hostedClasses                  Class[]                          @relation("HostedClasses")
+  courtPasses                    CourtPass[]                      @relation("CourtPassOwner")
   accounts                       Account[]
   sessions                       AuthSession[]
   hostedTournaments              Tournament[]                     @relation("HostedTournaments")
@@ -761,6 +762,75 @@ model Session {
   @@map("sessions")
 }
 
+// "Pass sân": a player hands over a court slot they booked but cannot use.
+// Community posts are owned by their author; posts imported from public
+// Facebook groups (isCrawled) have no owner and are read-only. The crawl
+// columns mirror Session's so both pipelines share one dedup contract.
+enum CourtPassStatus {
+  ACTIVE
+  PASSED // the owner found a taker
+  CANCELLED
+}
+
+model CourtPass {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  ownerId   String? // null for crawled posts
+  sportType SportType @default(BADMINTON)
+
+  venueId                String?
+  customLocationName     String?
+  customLocationAddress  String?
+  customLocationPlaceId  String?
+  customLocationLat      Float?
+  customLocationLng      Float?
+  customLocationDistrict String?
+  customLocationCity     String?
+
+  startTime  DateTime
+  endTime    DateTime
+  courtCount Int      @default(1)
+  courtNames String? // free text, e.g. "Sân 3, 4"
+
+  price         Int? // VND for the whole slot; null = negotiable
+  originalPrice Int? // what the owner paid, shown struck through
+
+  note           String?
+  images         String[] @default([])
+  imagePublicIds String[] @default([])
+
+  contactName  String?
+  contactPhone String?
+  zaloUrl      String?
+
+  status   CourtPassStatus @default(ACTIVE)
+  passedAt DateTime?
+
+  searchTerms String? // normalized search string
+
+  isCrawled            Boolean @default(false)
+  externalUrl          String? @unique // original Facebook post: dedup key + "Xem bài gốc"
+  crawlFingerprint     String? @unique // author + normalized text: catches cross-group copies
+  externalSource       String? // Facebook group name / "facebook"
+  externalAuthorName   String?
+  externalAuthorUrl    String?
+  externalAuthorAvatar String? // hotlinked
+  externalGroupUrl     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User?  @relation("CourtPassOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  venue Venue? @relation(fields: [venueId], references: [id], onDelete: SetNull)
+
+  @@index([status, endTime])
+  @@index([startTime])
+  @@index([isCrawled])
+  @@index([venueId])
+  @@index([ownerId])
+  @@map("court_passes")
+}
+
 // Per-session permission scopes that a host can grant to a co-host. Cancelling
 // or deleting a session, cloning, bulk edits, the co-host list and host bank
 // details are outside every scope: they stay with the host.
@@ -984,6 +1054,7 @@ model Venue {
   updatedAt             DateTime                     @updatedAt
   sessions              Session[]
   classes               Class[]
+  courtPasses           CourtPass[]
   clubs                 Club[]
   tournaments           Tournament[]
   tournamentVenues      TournamentVenue[]
@@ -2906,6 +2977,7 @@ enum ImageCategory {
   CLUB
   CLUB_COVER
   CLASS_COVER
+  COURT_PASS_IMAGE
   QR_CODE
   PAYMENT_PROOF
   OTHER

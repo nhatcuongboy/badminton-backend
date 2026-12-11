@@ -106,6 +106,10 @@ export class WebhooksService {
         // Gate 1: the model classifies post intent. Class ads, court-rental
         // listings, equipment sales, and tournament announcements come back
         // isRecruitmentPost=false and must not become sessions.
+        // "Pass sân" posts land here too. When their crawl ships, classify
+        // them at this point and hand them to
+        // CrawledCourtPassService.createCrawledCourtPass (court-passes module)
+        // instead of dropping them.
         if (!extracted.isRecruitmentPost) {
           result.skippedNonRecruitment++;
           this.logger.debug(
