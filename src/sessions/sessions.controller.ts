@@ -30,6 +30,7 @@ import { UpdateSessionDto } from './dto/update-session.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { UpdateWaitTimesDto } from './dto/update-wait-times.dto';
 import { BulkSessionCreationDto } from './dto/bulk-session.dto';
+import { BulkCancelSessionsDto } from './dto/bulk-cancel-sessions.dto';
 import { CloneSessionDto } from './dto/clone-session.dto';
 import { RecommendationResponseDto } from './dto/recommendation-response.dto';
 import { SessionSuggestionsQueryDto } from './dto/session-suggestions.dto';
@@ -517,6 +518,24 @@ export class SessionsController {
   ) {
     return this.sessionsService.bulkDelete(
       body.sessionIds,
+      user.userId,
+      user.role
+    );
+  }
+
+  // Declared before `:id/cancel`, which would otherwise take `bulk` as an id.
+  @Post('bulk/cancel')
+  async bulkCancel(
+    @Body() dto: BulkCancelSessionsDto,
+    @CurrentUser() user: { userId: string; role: string }
+  ) {
+    await this.sessionAccess.assertSessionsHost(
+      dto.sessionIds,
+      user.userId,
+      user.role
+    );
+    return this.sessionsService.bulkCancel(
+      dto.sessionIds,
       user.userId,
       user.role
     );
