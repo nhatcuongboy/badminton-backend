@@ -11,6 +11,7 @@ import { NewsfeedEngagementBoostModule } from '../newsfeed-engagement-boost/news
 import { PostNotificationsService } from './services/post-notifications.service';
 import { PostFeedService } from './services/post-feed.service';
 import { PostInteractionsService } from './services/post-interactions.service';
+import { PostLinkPreviewService } from './services/post-link-preview.service';
 @Module({
   imports: [
     PrismaModule,
@@ -26,6 +27,7 @@ import { PostInteractionsService } from './services/post-interactions.service';
     PostNotificationsService,
     PostFeedService,
     PostInteractionsService,
+    PostLinkPreviewService,
   ],
   exports: [PostsService],
 })
