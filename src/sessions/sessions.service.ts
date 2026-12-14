@@ -1045,6 +1045,31 @@ export class SessionsService {
     return { updated, failed };
   }
 
+  /**
+   * Cancels each session through the single-session rules, one at a time, so
+   * a session that has already started fails on its own instead of blocking
+   * the rest. `updated` mirrors `bulkUpdate`'s shape so clients share a parser.
+   */
+  async bulkCancel(sessionIds: string[], userId: string, role: string) {
+    const seen = new Set<string>();
+    const updated: Awaited<ReturnType<SessionLifecycleService['cancel']>>[] =
+      [];
+    const failed: { id: string; message: string }[] = [];
+
+    for (const id of sessionIds) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      try {
+        updated.push(await this.lifecycle.cancel(id, userId, role));
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        failed.push({ id, message: error.message });
+      }
+    }
+
+    return { updated, failed };
+  }
+
   async bulkDelete(sessionIds: string[], userId?: string, role?: string) {
     if (!sessionIds || sessionIds.length === 0) {
       return { count: 0 };

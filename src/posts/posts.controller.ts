@@ -22,6 +22,7 @@ import { ShareSessionResultsDto } from './dto/share-session-results.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
+import { PostLinkPreviewService } from './services/post-link-preview.service';
 
 interface AuthenticatedRequest {
   user: {
@@ -36,7 +37,8 @@ interface AuthenticatedRequest {
 export class PostsController {
   constructor(
     private readonly postsService: PostsService,
-    private readonly activityFeedService: ActivityFeedService
+    private readonly activityFeedService: ActivityFeedService,
+    private readonly linkPreviewService: PostLinkPreviewService
   ) {}
 
   @Post()
@@ -103,6 +105,14 @@ export class PostsController {
     );
   }
 
+  // TikTok / Vimeo preview data for a link in a post. Public because signed-out
+  // visitors see the feed on web. Declared before ':id'.
+  @Public()
+  @Get('link-preview')
+  linkPreview(@Query('url') url?: string) {
+    return this.linkPreviewService.preview(url);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string, @Request() req?: AuthenticatedRequest) {
     return this.postsService.findOne(id, req?.user?.userId);
@@ -126,10 +136,10 @@ export class PostsController {
     return this.postsService.update(id, req.user.userId, updatePostDto);
   }
 
- @Delete(':id')
- remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  @Delete(':id')
+  remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.postsService.remove(id, req.user.userId, req.user.role);
- }
+  }
 
   @Post(':id/images')
   @UseInterceptors(FilesInterceptor('images', 10))

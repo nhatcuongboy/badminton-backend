@@ -52,6 +52,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { AppUpdatePolicyModule } from './app-update-policy/app-update-policy.module';
 import { AdsConfigModule } from './ads-config/ads-config.module';
 import { ClassesModule } from './classes/classes.module';
+import { CourtPassesModule } from './court-passes/court-passes.module';
 import { WelcomePopupsModule } from './welcome-popups/welcome-popups.module';
 import { ArticlesModule } from './articles/articles.module';
 import { PlayerProfilesModule } from './player-profiles/player-profiles.module';
@@ -123,6 +124,7 @@ import configuration from './config';
     AppUpdatePolicyModule,
     AdsConfigModule,
     ClassesModule,
+    CourtPassesModule,
     WelcomePopupsModule,
     ArticlesModule,
     PlayerProfilesModule,
