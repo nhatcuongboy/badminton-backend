@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { UserSuggestionsService } from '../users/services/user-suggestions.service';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -11,7 +12,14 @@ import { StreamWebhookController } from './stream-webhook.controller';
 @Module({
   imports: [PrismaModule, FeatureFlagsModule, NotificationsModule],
   controllers: [ChatController, StreamWebhookController],
-  providers: [ChatService, ChatMessageNotifierService, StreamChatService],
+  // UserSuggestionsService only needs Prisma; provided here rather than
+  // importing UsersModule, which already imports this module.
+  providers: [
+    ChatService,
+    ChatMessageNotifierService,
+    StreamChatService,
+    UserSuggestionsService,
+  ],
   exports: [ChatService, StreamChatService],
 })
 export class ChatModule {}

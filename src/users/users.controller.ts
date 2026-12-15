@@ -17,6 +17,8 @@ import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { SearchUsersQueryDto } from './dto/search-users.dto';
+import { SuggestUsersQueryDto } from './dto/suggest-users.dto';
+import { UserSuggestionsService } from './services/user-suggestions.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -30,7 +32,8 @@ import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
-    private readonly chatService: ChatService
+    private readonly chatService: ChatService,
+    private readonly userSuggestions: UserSuggestionsService
   ) {}
 
   /**
@@ -120,6 +123,19 @@ export class UsersController {
     @Query() query: SearchUsersQueryDto
   ) {
     return this.usersService.searchPublic(currentUser.userId, query);
+  }
+
+  /**
+   * "Gợi ý cho bạn" on the app's player search screen: co-players, club
+   * mates, then active players near the viewer's level. Declared before
+   * `@Get(':id')` for the same reason as `search`.
+   */
+  @Get('suggested')
+  suggested(
+    @CurrentUser() currentUser: { userId: string },
+    @Query() query: SuggestUsersQueryDto
+  ) {
+    return this.userSuggestions.suggest(currentUser.userId, query.limit);
   }
 
   /**
