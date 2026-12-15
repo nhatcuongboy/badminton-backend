@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Body,
   Param,
   Query,
@@ -19,7 +20,12 @@ import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { RatingsService } from './ratings.service';
-import { CreateRatingDto, GetRatingsDto, BatchUserStatsDto } from './dto';
+import {
+  CreateRatingDto,
+  UpdateRatingDto,
+  GetRatingsDto,
+  BatchUserStatsDto,
+} from './dto';
 
 interface OptionallyAuthenticatedRequest {
   user?: { userId: string; role: string };
@@ -43,6 +49,19 @@ export class RatingsController {
     @CurrentUser() user: { userId: string; role: string }
   ) {
     return this.service.create(dto, user.userId, user.role);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Update a rating you gave' })
+  @ApiResponse({ status: 200, description: 'Rating updated' })
+  @ApiResponse({ status: 404, description: 'Not found, or not your rating' })
+  @ApiResponse({ status: 409, description: 'Edit window has closed' })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateRatingDto,
+    @CurrentUser() user: { userId: string }
+  ) {
+    return this.service.update(id, dto, user.userId);
   }
 
   @Public()

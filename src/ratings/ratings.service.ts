@@ -7,8 +7,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityFeedService } from '../activities/activity-feed.service';
-import { CreateRatingDto, GetRatingsDto } from './dto';
+import { CreateRatingDto, GetRatingsDto, UpdateRatingDto } from './dto';
 import { RatingType, SessionStatus, Prisma } from '@prisma/client';
+
+// How long a rater may change a rating after first giving it. Long enough to
+// fix a mis-tap or update after a dispute is settled, short enough that a
+// host's score stops moving once the session is old news.
+export const RATING_EDIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class RatingsService {
@@ -93,6 +98,10 @@ export class RatingsService {
       select: { id: true },
     });
     return !!sharedSession;
+  }
+
+  private ratingEditableUntil(createdAt: Date): Date {
+    return new Date(createdAt.getTime() + RATING_EDIT_WINDOW_MS);
   }
 
   // Create a new rating
@@ -200,6 +209,35 @@ export class RatingsService {
   }
 
   // Get ratings with filters
+  // Update a rating the current user gave. Only the score and comment change;
+  // who, what and which session stay fixed. No activity is posted: the
+  // original rating already announced itself (or stayed anonymous).
+  async update(id: string, dto: UpdateRatingDto, raterUserId: string) {
+    const existing = await this.prisma.rating.findUnique({
+      where: { id },
+      select: { id: true, raterUserId: true, createdAt: true },
+    });
+
+    // Someone else's rating answers 404, not 403, so ids cannot be probed
+    // to find out who rated whom.
+    if (!existing || existing.raterUserId !== raterUserId) {
+      throw new NotFoundException('Rating not found');
+    }
+
+    if (Date.now() > this.ratingEditableUntil(existing.createdAt).getTime()) {
+      throw new ConflictException('This rating can no longer be edited');
+    }
+
+    const comment = dto.comment?.trim();
+    const rating = await this.prisma.rating.update({
+      where: { id },
+      data: { rating: dto.rating, comment: comment ? comment : null },
+      select: this.ratingWithUsersSelect,
+    });
+
+    return this.anonymizeRater(rating);
+  }
+
   async findMany(
     query: GetRatingsDto,
     currentUserId?: string,
@@ -332,6 +370,12 @@ export class RatingsService {
       canRateHost: canRateHost && !hasRatedHost,
       hasRatedHost,
       hostRating,
+      canEditHostRating:
+        hostRating !== null &&
+        Date.now() <= this.ratingEditableUntil(hostRating.createdAt).getTime(),
+      hostRatingEditableUntil: hostRating
+        ? this.ratingEditableUntil(hostRating.createdAt).toISOString()
+        : null,
       canRatePlayers,
       ratedPlayerIds,
       playerRatings,
