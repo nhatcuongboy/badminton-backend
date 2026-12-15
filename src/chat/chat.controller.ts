@@ -18,6 +18,7 @@ import {
   AcceptChatTermsDto,
   ChatBlockDto,
   ChatContactsQueryDto,
+  ChatSuggestionsQueryDto,
   CreateChatRequestDto,
   DirectChatDto,
 } from './dto/chat.dto';
@@ -47,6 +48,19 @@ export class ChatController {
     @Query() query: ChatContactsQueryDto
   ) {
     return this.chat.findContacts(user.userId, query);
+  }
+
+  /**
+   * "Gợi ý" on the app's new-conversation screen: co-players, club mates,
+   * then players near the viewer's level, each with its chat mode resolved
+   * and nobody the viewer already talks to.
+   */
+  @Get('suggestions')
+  suggestions(
+    @CurrentUser() user: { userId: string },
+    @Query() query: ChatSuggestionsQueryDto
+  ) {
+    return this.chat.suggestContacts(user.userId, query.limit);
   }
 
   @Get('requests')

@@ -20,6 +20,15 @@ export class AcceptChatTermsDto {
   termsVersion: string;
 }
 
+/** `GET /chat/suggestions`: who to message before anything is typed. */
+export class ChatSuggestionsQueryDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit = 10;
+}
+
 export class ChatContactsQueryDto {
   @Transform(trimString)
   @IsString()

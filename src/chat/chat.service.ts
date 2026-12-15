@@ -20,6 +20,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChatContactsQueryDto, CreateChatRequestDto } from './dto/chat.dto';
 import { StreamChatService, VMITO_CHANNEL_TYPE } from './stream-chat.service';
+import { UserSuggestionsService } from '../users/services/user-suggestions.service';
 
 export type ChatMode = 'DIRECT' | 'REQUEST' | 'UNAVAILABLE';
 
@@ -33,7 +34,8 @@ export class ChatService {
     private readonly config: ConfigService,
     private readonly featureFlags: FeatureFlagsService,
     private readonly notifications: NotificationsService,
-    private readonly stream: StreamChatService
+    private readonly stream: StreamChatService,
+    private readonly userSuggestions: UserSuggestionsService
   ) {
     this.termsVersion =
       this.config.get<string>('STREAM_CHAT_TERMS_VERSION')?.trim() ||
@@ -121,6 +123,7 @@ export class ChatService {
           id: true,
           name: true,
           image: true,
+          level: true,
           chatTermsAcceptedVersion: true,
           chatTermsAcceptedAt: true,
         },
@@ -138,6 +141,8 @@ export class ChatService {
         id: user.id,
         name: user.name,
         image: user.image,
+        // Added for the app's row subtitle: two "An Le" otherwise look alike.
+        level: user.level,
         chatMode: targets[index].mode,
         pendingChannelId: targets[index].pendingChannelId,
       })),
@@ -148,6 +153,57 @@ export class ChatService {
         totalPages: Math.ceil(total / query.limit),
       },
     };
+  }
+
+  /**
+   * `GET /chat/suggestions`. Reuses the player-search tiers
+   * (`UserSuggestionsService`) and resolves each one's chat mode, dropping
+   * anyone who cannot be messaged and anyone the viewer already has a
+   * conversation with — those are already under "Gần đây" in the app.
+   */
+  async suggestContacts(userId: string, limit: number) {
+    await this.assertAvailable();
+    const [suggestions, pairs] = await Promise.all([
+      // Over-fetch: existing chats and unavailable users are dropped below.
+      this.userSuggestions.suggest(userId, limit * 3),
+      this.prisma.chatConversation.findMany({
+        where: {
+          OR: [{ participantAId: userId }, { participantBId: userId }],
+          status: {
+            in: [ChatConversationStatus.ACTIVE, ChatConversationStatus.PENDING],
+          },
+        },
+        select: { participantAId: true, participantBId: true },
+      }),
+    ]);
+    const talkingTo = new Set(
+      pairs.map((pair) =>
+        pair.participantAId === userId
+          ? pair.participantBId
+          : pair.participantAId
+      )
+    );
+    const candidates = suggestions.filter((s) => !talkingTo.has(s.id));
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: candidates.map((c) => c.id) } },
+      select: {
+        id: true,
+        chatTermsAcceptedVersion: true,
+        chatTermsAcceptedAt: true,
+      },
+    });
+    const terms = new Map(users.map((user) => [user.id, user]));
+    const targets = await Promise.all(
+      candidates.map((c) => this.resolveTarget(userId, c.id, terms.get(c.id)))
+    );
+    return candidates
+      .map((candidate, index) => ({
+        ...candidate,
+        chatMode: targets[index].mode,
+        pendingChannelId: targets[index].pendingChannelId,
+      }))
+      .filter((contact) => contact.chatMode !== 'UNAVAILABLE')
+      .slice(0, limit);
   }
 
   async getRequests(userId: string) {
@@ -388,7 +444,9 @@ export class ChatService {
     }
     const recipient = await this.findChatUser(userId);
     if (!this.hasCurrentConsent(recipient)) {
-      throw new ForbiddenException('Accept chat terms before accepting requests');
+      throw new ForbiddenException(
+        'Accept chat terms before accepting requests'
+      );
     }
     // A block raised after the request was sent turns acceptance into a
     // decline — the same resolution reconciliation applies.
