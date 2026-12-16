@@ -2652,6 +2652,9 @@ model Club {
   defaultVenueId String? // Link to default venue
   requiredLevels Int[]          @default([]) // Array of level IDs (empty = all)
   socialLinks    Json? // Social media links (facebook, zalo, tiktok, instagram, youtube, website, other)
+  // Member activity badges ("Nhãn hoạt động"): off hides every badge of this
+  // club in every API and stops earned-badge notifications.
+  showActivityBadges Boolean @default(true)
 
   // Statistics (cached for performance)
   sessionCount       Int @default(0)

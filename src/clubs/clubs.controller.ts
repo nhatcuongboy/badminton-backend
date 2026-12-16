@@ -24,6 +24,7 @@ import {
   CreateAnnouncementDto,
   UpdateAnnouncementDto,
   UpdateOperationalStatusDto,
+  UpdateActivityBadgesDto,
 } from './dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
@@ -128,7 +129,7 @@ export class ClubsController {
   @Public()
   @Get('user/:userId/list')
   async getUserClubs(@Param('userId') userId: string) {
-    return this.clubsService.getUserClubs(userId);
+    return this.clubsService.getUserClubs(userId, { withBadges: true });
   }
 
   /**
@@ -217,6 +218,20 @@ export class ClubsController {
       query.limit ?? 20,
       user?.userId
     );
+  }
+
+  /** userId → top-tier badge, for the marks on session player cards. */
+  @Public()
+  @Get(':id/members/hero-badges')
+  async getHeroBadges(@Param('id') clubId: string) {
+    return this.clubsService.getHeroBadges(clubId);
+  }
+
+  /** Most active members for the club page's "Thành viên tích cực" card. */
+  @Public()
+  @Get(':id/members/active')
+  async getActiveMembers(@Param('id') clubId: string) {
+    return this.clubsService.getActiveMembers(clubId);
   }
 
   /**
@@ -622,6 +637,23 @@ export class ClubsController {
   // ===========================================
   // Operational Status Endpoint
   // ===========================================
+
+  /** Turns the club's member activity badges on or off. */
+  @Patch(':id/activity-badges')
+  @UseGuards(JwtAuthGuard, RolesGuard, PlayerVipGuard)
+  @Roles(Role.HOST, Role.ADMIN, Role.PLAYER)
+  async updateActivityBadges(
+    @Param('id') clubId: string,
+    @CurrentUser() user: JwtUser,
+    @Body() dto: UpdateActivityBadgesDto
+  ) {
+    return this.clubsService.updateActivityBadges(
+      clubId,
+      user.userId,
+      user.role,
+      dto.enabled
+    );
+  }
 
   /**
    * Update a club's operational status.

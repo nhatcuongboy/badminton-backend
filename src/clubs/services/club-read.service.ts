@@ -8,13 +8,16 @@ import {
   Role,
 } from '@prisma/client';
 import { ClubAccessService } from './club-access.service';
+import { ClubMemberBadgesService } from './club-member-badges.service';
+import { toClubMemberActivityDto } from '../utils/club-member-activity.dto';
 
 /** Club detail pages and admin club lists. */
 @Injectable()
 export class ClubReadService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly clubAccess: ClubAccessService
+    private readonly clubAccess: ClubAccessService,
+    private readonly memberBadges: ClubMemberBadgesService
   ) {}
 
   /**
@@ -266,6 +269,8 @@ export class ClubReadService {
       orderBy: { createdAt: 'asc' },
     });
 
+    const activity = await this.memberBadges.getActivity(clubId, members);
+
     return {
       items: members.map((m) => ({
         id: m.id,
@@ -276,8 +281,7 @@ export class ClubReadService {
         gender: m.user.gender,
         level: m.user.level,
         createdAt: m.createdAt,
-        attendanceCount: m.attendanceCount,
-        lastAttendedAt: m.lastAttendedAt,
+        ...toClubMemberActivityDto(activity.get(m.userId)),
       })),
       guests: guestProfiles.map((g) => ({
         id: g.id,

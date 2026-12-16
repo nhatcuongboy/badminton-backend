@@ -305,9 +305,10 @@ export class ClubJoinRequestsService {
   }
 
   async getJoinRequests(clubId: string, hostId: string, userRole?: Role) {
-    // Host, club ADMIN or system admin — the same set `/clubs/my/join-requests`
-    // lists requests to, so everyone who sees a request can act on it.
-    await this.clubAccess.ensureManagedClub(clubId, hostId, userRole);
+    // Host, club ADMIN/MODERATOR or system admin — the same set
+    // `/clubs/my/join-requests` lists requests to, so everyone who sees a
+    // request can act on it.
+    await this.clubAccess.ensureCanReviewJoinRequests(clubId, hostId, userRole);
 
     return this.prisma.clubJoinRequest.findMany({
       where: { clubId },
@@ -333,9 +334,10 @@ export class ClubJoinRequestsService {
     hostId: string,
     userRole?: Role
   ) {
-    // Host, club ADMIN or system admin — the same set `/clubs/my/join-requests`
-    // lists requests to, so everyone who sees a request can act on it.
-    await this.clubAccess.ensureManagedClub(clubId, hostId, userRole);
+    // Host, club ADMIN/MODERATOR or system admin — the same set
+    // `/clubs/my/join-requests` lists requests to, so everyone who sees a
+    // request can act on it.
+    await this.clubAccess.ensureCanReviewJoinRequests(clubId, hostId, userRole);
 
     const request = await this.prisma.clubJoinRequest.findUnique({
       where: { id: requestId },
@@ -385,7 +387,7 @@ export class ClubJoinRequestsService {
     hostId: string,
     userRole?: Role
   ) {
-    await this.clubAccess.ensureManagedClub(clubId, hostId, userRole);
+    await this.clubAccess.ensureCanReviewJoinRequests(clubId, hostId, userRole);
     const club = await this.prisma.club.findUniqueOrThrow({
       where: { id: clubId },
       include: {
@@ -484,7 +486,7 @@ export class ClubJoinRequestsService {
     response?: string,
     userRole?: Role
   ) {
-    await this.clubAccess.ensureManagedClub(clubId, hostId, userRole);
+    await this.clubAccess.ensureCanReviewJoinRequests(clubId, hostId, userRole);
 
     const request = await this.prisma.clubJoinRequest.findUnique({
       where: { id: requestId },

@@ -15,6 +15,8 @@ import {
 } from '@prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { ClubAccessService } from './club-access.service';
+import { ClubMemberBadgesService } from './club-member-badges.service';
+import { toClubMemberActivityDto } from '../utils/club-member-activity.dto';
 
 /** Club membership management: members, roles, leaving. */
 @Injectable()
@@ -22,7 +24,8 @@ export class ClubMembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
-    private readonly clubAccess: ClubAccessService
+    private readonly clubAccess: ClubAccessService,
+    private readonly memberBadges: ClubMemberBadgesService
   ) {}
 
   /**
@@ -67,7 +70,7 @@ export class ClubMembersService {
   async getClubMembers(clubId: string, hostId: string, userRole?: Role) {
     await this.clubAccess.ensureManagedClub(clubId, hostId, userRole);
 
-    return this.prisma.clubMember.findMany({
+    const members = await this.prisma.clubMember.findMany({
       where: { clubId },
       include: {
         user: {
@@ -84,6 +87,11 @@ export class ClubMembersService {
       },
       orderBy: { createdAt: 'asc' },
     });
+    const activity = await this.memberBadges.getActivity(clubId, members);
+    return members.map((m) => ({
+      ...m,
+      ...toClubMemberActivityDto(activity.get(m.userId)),
+    }));
   }
 
   /**
