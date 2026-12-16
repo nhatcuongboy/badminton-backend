@@ -49,6 +49,47 @@ export class ClubAccessService {
   }
 
   /**
+   * Join-request review (list, detail, approve, reject). Wider than
+   * [ensureManagedClub]: club MODERATORs review requests too, matching the
+   * set `/clubs/my/join-requests`, the reviewer badge and the new-request push
+   * already reach. Everything else a manager does stays ADMIN-only.
+   */
+  async ensureCanReviewJoinRequests(
+    clubId: string,
+    userId: string,
+    userRole?: Role
+  ) {
+    const club = await this.prisma.club.findFirst({
+      where: {
+        id: clubId,
+        ...(userRole === Role.ADMIN
+          ? {}
+          : {
+              OR: [
+                { hostId: userId },
+                {
+                  members: {
+                    some: {
+                      userId,
+                      role: { in: [MemberRole.ADMIN, MemberRole.MODERATOR] },
+                      status: MemberStatus.ACTIVE,
+                    },
+                  },
+                },
+              ],
+            }),
+      },
+      select: { id: true },
+    });
+
+    if (!club) {
+      throw new NotFoundException('Club not found');
+    }
+
+    return club;
+  }
+
+  /**
    * Role hierarchy for member mutations (remove, change role). Being a club
    * manager is not enough on its own: nobody may touch the owner's row, a
    * manager may not act on themselves (leaving goes through `/leave`), and
