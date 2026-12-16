@@ -149,4 +149,19 @@ export class ClubModerationService {
       data: { operationalStatus },
     });
   }
+
+  /** The club's "Hiện nhãn hoạt động" switch; any club manager. */
+  async updateActivityBadges(
+    clubId: string,
+    userId: string,
+    userRole: Role,
+    enabled: boolean
+  ) {
+    await this.clubAccess.ensureManagedClub(clubId, userId, userRole);
+    return this.prisma.club.update({
+      where: { id: clubId },
+      data: { showActivityBadges: enabled },
+      select: { id: true, showActivityBadges: true },
+    });
+  }
 }

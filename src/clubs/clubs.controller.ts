@@ -24,6 +24,7 @@ import {
   CreateAnnouncementDto,
   UpdateAnnouncementDto,
   UpdateOperationalStatusDto,
+  UpdateActivityBadgesDto,
 } from './dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
@@ -636,6 +637,23 @@ export class ClubsController {
   // ===========================================
   // Operational Status Endpoint
   // ===========================================
+
+  /** Turns the club's member activity badges on or off. */
+  @Patch(':id/activity-badges')
+  @UseGuards(JwtAuthGuard, RolesGuard, PlayerVipGuard)
+  @Roles(Role.HOST, Role.ADMIN, Role.PLAYER)
+  async updateActivityBadges(
+    @Param('id') clubId: string,
+    @CurrentUser() user: JwtUser,
+    @Body() dto: UpdateActivityBadgesDto
+  ) {
+    return this.clubsService.updateActivityBadges(
+      clubId,
+      user.userId,
+      user.role,
+      dto.enabled
+    );
+  }
 
   /**
    * Update a club's operational status.

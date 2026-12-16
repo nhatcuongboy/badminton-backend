@@ -856,6 +856,12 @@ export class ClubsService {
     return this.moderation.rejectClub(...args);
   }
 
+  updateActivityBadges(
+    ...args: Parameters<ClubModerationService['updateActivityBadges']>
+  ) {
+    return this.moderation.updateActivityBadges(...args);
+  }
+
   updateClubOperationalStatus(
     ...args: Parameters<ClubModerationService['updateClubOperationalStatus']>
   ) {

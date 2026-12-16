@@ -51,6 +51,16 @@ export class ClubMemberBadgesService {
     const result = new Map<string, ClubMemberActivity>();
     if (members.length === 0) return result;
 
+    // The club's "Hiện nhãn hoạt động" switch. Checked here, the one place
+    // every badge flows through: member lists, the active-members card, the
+    // card marks, profile badges and award notifications all go quiet.
+    // Attendance numbers stay; they are facts, not badges.
+    const club = await this.prisma.club.findUnique({
+      where: { id: clubId },
+      select: { showActivityBadges: true },
+    });
+    const showBadges = club?.showActivityBadges ?? true;
+
     const sessions = await this.prisma.session.findMany({
       where: { clubId, status: SessionStatus.FINISHED },
       select: {
@@ -121,13 +131,14 @@ export class ClubMemberBadgesService {
     };
     for (const member of members) {
       const ids = byUser.get(member.userId) ?? new Set<string>();
+      const activity = computeMemberActivity(
+        ctx,
+        { userId: member.userId, joinedAt: member.createdAt },
+        [...ids].map((id) => sessionDate.get(id)!)
+      );
       result.set(
         member.userId,
-        computeMemberActivity(
-          ctx,
-          { userId: member.userId, joinedAt: member.createdAt },
-          [...ids].map((id) => sessionDate.get(id)!)
-        )
+        showBadges ? activity : { ...activity, badges: [], progress: [] }
       );
     }
     return result;
