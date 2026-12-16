@@ -2,19 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MemberRole, MemberStatus, ClubStatus } from '@prisma/client';
 import { ClubAccessService } from './club-access.service';
+import { ClubMemberBadgesService } from './club-member-badges.service';
 
 /** A user's own clubs and join requests. */
 @Injectable()
 export class ClubUserService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly clubAccess: ClubAccessService
+    private readonly clubAccess: ClubAccessService,
+    private readonly memberBadges: ClubMemberBadgesService
   ) {}
 
   /**
-   * Get clubs for a user
+   * Get clubs for a user. [withBadges] adds `memberBadges` (the user's own
+   * activity badges in each club they are a member of) for the profile's
+   * Nhóm tab; other callers skip the extra per-club queries.
    */
-  async getUserClubs(userId: string) {
+  async getUserClubs(userId: string, { withBadges = false } = {}) {
     // Get clubs where user is a member
     const memberships = await this.prisma.clubMember.findMany({
       where: {
@@ -209,7 +213,17 @@ export class ClubUserService {
     ]) {
       mergedClubs.set(club.id, club);
     }
-    return Array.from(mergedClubs.values());
+    const clubs = Array.from(mergedClubs.values());
+    if (!withBadges) return clubs;
+
+    const badges = await this.memberBadges.getBadgesForUser(
+      userId,
+      memberships.map((m) => ({ clubId: m.club.id, createdAt: m.createdAt }))
+    );
+    return clubs.map((club) => ({
+      ...club,
+      memberBadges: badges.get(club.id) ?? [],
+    }));
   }
 
   /**

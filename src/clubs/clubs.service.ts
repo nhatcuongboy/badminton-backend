@@ -30,6 +30,7 @@ import { ClubMembersService } from './services/club-members.service';
 import { ClubFeesService } from './services/club-fees.service';
 import { ClubAnnouncementsService } from './services/club-announcements.service';
 import { ClubModerationService } from './services/club-moderation.service';
+import { ClubMemberBadgesService } from './services/club-member-badges.service';
 
 /**
  * Facade for club use cases. Club CRUD and invite links live here.
@@ -50,7 +51,8 @@ export class ClubsService {
     private readonly members: ClubMembersService,
     private readonly fees: ClubFeesService,
     private readonly announcements: ClubAnnouncementsService,
-    private readonly moderation: ClubModerationService
+    private readonly moderation: ClubModerationService,
+    private readonly memberBadges: ClubMemberBadgesService
   ) {}
 
   private stripHtmlTags(html: string | null | undefined): string {
@@ -716,6 +718,10 @@ export class ClubsService {
   // ---- ClubMembersService
   leaveClub(...args: Parameters<ClubMembersService['leaveClub']>) {
     return this.members.leaveClub(...args);
+  }
+
+  getActiveMembers(clubId: string) {
+    return this.memberBadges.getActiveMembers(clubId);
   }
 
   getClubMembers(...args: Parameters<ClubMembersService['getClubMembers']>) {

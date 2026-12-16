@@ -63,3 +63,15 @@ export const CLUB_BADGE_PRIORITY = {
   TENURE: 7,
   NEWCOMER: 8,
 } as const;
+
+/** "Thành viên tích cực" card on the club's Giới thiệu tab. */
+export const CLUB_ACTIVE_MEMBERS = {
+  /** A member qualifies by holding any of these. */
+  codes: ['TOP_MONTH', 'PILLAR', 'DEDICATED', 'STREAK'] as ClubBadgeCode[],
+  /**
+   * Fewer qualifying members and the card is hidden (`items: []`): one or
+   * two names read as a spotlight on individuals, not a lively club.
+   */
+  minMembers: 3,
+  limit: 5,
+};

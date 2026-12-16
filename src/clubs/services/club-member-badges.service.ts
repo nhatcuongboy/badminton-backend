@@ -5,7 +5,11 @@ import {
   SessionStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CLUB_BADGE_RULES } from '../club-member-badges.constants';
+import {
+  CLUB_ACTIVE_MEMBERS,
+  CLUB_BADGE_RULES,
+} from '../club-member-badges.constants';
+import { toClubMemberActivityDto } from '../utils/club-member-activity.dto';
 import {
   ClubMemberActivity,
   computeMemberActivity,
@@ -126,6 +130,76 @@ export class ClubMemberBadgesService {
       );
     }
     return result;
+  }
+
+  /**
+   * The club's most active members for the Giới thiệu card: holders of a
+   * tier, top-month or streak badge, most sessions in the last 90 days
+   * first. `items` is empty below `CLUB_ACTIVE_MEMBERS.minMembers`.
+   */
+  async getActiveMembers(clubId: string) {
+    const members = await this.prisma.clubMember.findMany({
+      where: { clubId, status: MemberStatus.ACTIVE },
+      select: {
+        id: true,
+        role: true,
+        userId: true,
+        createdAt: true,
+        user: {
+          select: { name: true, image: true, gender: true, level: true },
+        },
+      },
+    });
+    const activity = await this.getActivity(clubId, members);
+    const qualifying = members
+      .map((m) => ({ member: m, activity: activity.get(m.userId)! }))
+      .filter(({ activity: a }) =>
+        a.badges.some((b) => CLUB_ACTIVE_MEMBERS.codes.includes(b.code))
+      )
+      .sort(
+        (x, y) =>
+          y.activity.attended90d - x.activity.attended90d ||
+          y.activity.streakWeeks - x.activity.streakWeeks ||
+          y.activity.attendanceCount - x.activity.attendanceCount ||
+          (x.member.user.name ?? '').localeCompare(y.member.user.name ?? '')
+      );
+    const shown =
+      qualifying.length >= CLUB_ACTIVE_MEMBERS.minMembers
+        ? qualifying.slice(0, CLUB_ACTIVE_MEMBERS.limit)
+        : [];
+    return {
+      total: qualifying.length,
+      items: shown.map(({ member: m, activity: a }) => ({
+        id: m.id,
+        role: m.role,
+        userId: m.userId,
+        name: m.user.name,
+        image: m.user.image,
+        gender: m.user.gender,
+        level: m.user.level,
+        createdAt: m.createdAt,
+        ...toClubMemberActivityDto(a),
+      })),
+    };
+  }
+
+  /**
+   * [userId]'s badges in each club, for the profile's Nhóm tab. One
+   * computation per club: a user is in a handful of clubs, not hundreds.
+   */
+  async getBadgesForUser(
+    userId: string,
+    memberships: Array<{ clubId: string; createdAt: Date }>
+  ): Promise<Map<string, ClubMemberActivity['badges']>> {
+    const entries = await Promise.all(
+      memberships.map(async ({ clubId, createdAt }) => {
+        const activity = await this.getActivity(clubId, [
+          { userId, createdAt },
+        ]);
+        return [clubId, activity.get(userId)?.badges ?? []] as const;
+      })
+    );
+    return new Map(entries);
   }
 
   private attendanceRows(

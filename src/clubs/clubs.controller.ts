@@ -128,7 +128,7 @@ export class ClubsController {
   @Public()
   @Get('user/:userId/list')
   async getUserClubs(@Param('userId') userId: string) {
-    return this.clubsService.getUserClubs(userId);
+    return this.clubsService.getUserClubs(userId, { withBadges: true });
   }
 
   /**
@@ -217,6 +217,13 @@ export class ClubsController {
       query.limit ?? 20,
       user?.userId
     );
+  }
+
+  /** Most active members for the club page's "Thành viên tích cực" card. */
+  @Public()
+  @Get(':id/members/active')
+  async getActiveMembers(@Param('id') clubId: string) {
+    return this.clubsService.getActiveMembers(clubId);
   }
 
   /**
