@@ -46,6 +46,21 @@ export class SessionLifecycleService {
           ).map((session) => session.id)
         : [];
 
+    // Club badges are announced once per session, on its move to FINISHED.
+    const finishingIds =
+      status === SessionStatus.FINISHED
+        ? (
+            await this.prisma.session.findMany({
+              where: {
+                id: { in: sessionIds },
+                status: { not: SessionStatus.FINISHED },
+                clubId: { not: null },
+              },
+              select: { id: true },
+            })
+          ).map((session) => session.id)
+        : [];
+
     const { count } = await this.prisma.session.updateMany({
       where: { id: { in: sessionIds } },
       data: { status: status as SessionStatus },
@@ -56,6 +71,11 @@ export class SessionLifecycleService {
     }
 
     sessionIds.forEach((id) => this.sessionsGateway.notifySessionUpdate(id));
+    if (status === SessionStatus.FINISHED) {
+      finishingIds.forEach(
+        (id) => void this.clubsService.awardActivityBadges(id)
+      );
+    }
 
     return { count };
   }
@@ -96,6 +116,12 @@ export class SessionLifecycleService {
       existingSession.status !== SessionStatus.IN_PROGRESS
     ) {
       await this.restartWaitClocks(id);
+    }
+    if (
+      status === SessionStatus.FINISHED &&
+      existingSession.status !== SessionStatus.FINISHED
+    ) {
+      void this.clubsService.awardActivityBadges(id);
     }
 
     this.sessionsGateway.notifySessionUpdate(id);
@@ -490,6 +516,7 @@ export class SessionLifecycleService {
 
     // Ranking points: participation for everyone who played, plus host bonus.
     void this.pointsService.awardSessionCompletion(id);
+    void this.clubsService.awardActivityBadges(id);
 
     return transactionResult;
   }

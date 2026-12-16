@@ -97,6 +97,20 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       zh: '恭喜！您已成为 "{clubName}" 的成员。',
     },
   },
+  // Generic on purpose: badge names live in the app's ARB files; the inbox
+  // row and celebration sheet name the badge from `data.code`.
+  club_badge_earned: {
+    title: {
+      vi: 'Bạn vừa nhận nhãn hoạt động mới 🎉',
+      en: 'You earned a new activity badge 🎉',
+      zh: '你获得了新的活跃徽章 🎉',
+    },
+    message: {
+      vi: 'Nhãn mới tại nhóm "{clubName}". Mở để xem và chia sẻ.',
+      en: 'A new badge in "{clubName}". Open it to see and share.',
+      zh: '你在 "{clubName}" 获得了新徽章，点开查看并分享。',
+    },
+  },
   club_join_rejected: {
     title: {
       vi: 'Yêu cầu gia nhập CLB bị từ chối',

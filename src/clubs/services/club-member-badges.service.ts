@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   CLUB_ACTIVE_MEMBERS,
   CLUB_BADGE_RULES,
+  CLUB_HERO_BADGE_CODES,
 } from '../club-member-badges.constants';
 import { toClubMemberActivityDto } from '../utils/club-member-activity.dto';
 import {
@@ -181,6 +182,26 @@ export class ClubMemberBadgesService {
         ...toClubMemberActivityDto(a),
       })),
     };
+  }
+
+  /**
+   * userId → the one top-tier badge (`CLUB_HERO_BADGE_CODES`) of each active
+   * member who holds one, for the marks on session player cards.
+   */
+  async getHeroBadges(clubId: string) {
+    const members = await this.prisma.clubMember.findMany({
+      where: { clubId, status: MemberStatus.ACTIVE },
+      select: { userId: true, createdAt: true },
+    });
+    const activity = await this.getActivity(clubId, members);
+    const items: Array<
+      ClubMemberActivity['badges'][number] & { userId: string }
+    > = [];
+    for (const [userId, a] of activity) {
+      const hero = a.badges.find((b) => CLUB_HERO_BADGE_CODES.includes(b.code));
+      if (hero) items.push({ userId, ...hero });
+    }
+    return { items };
   }
 
   /**

@@ -75,3 +75,21 @@ export const CLUB_ACTIVE_MEMBERS = {
   minMembers: 3,
   limit: 5,
 };
+
+/**
+ * Badges shown as a small mark on session player cards (host roster, court
+ * waiting list) — the top tier only, so a dense grid stays readable.
+ */
+export const CLUB_HERO_BADGE_CODES: ClubBadgeCode[] = ['TOP_MONTH', 'PILLAR'];
+
+/** When a member is notified of a newly earned badge. */
+export const CLUB_BADGE_AWARDS = {
+  /** Streak lengths worth a notification; others are earned silently. */
+  streakWeeks: [4, 8, 12, 26, 52],
+  /**
+   * A milestone is "new" when its session finished this recently, so the
+   * first evaluation after deploy does not announce a 25-session milestone
+   * reached months ago.
+   */
+  milestoneFreshDays: 2,
+} as const;

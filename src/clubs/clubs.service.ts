@@ -31,6 +31,7 @@ import { ClubFeesService } from './services/club-fees.service';
 import { ClubAnnouncementsService } from './services/club-announcements.service';
 import { ClubModerationService } from './services/club-moderation.service';
 import { ClubMemberBadgesService } from './services/club-member-badges.service';
+import { ClubBadgeAwardsService } from './services/club-badge-awards.service';
 
 /**
  * Facade for club use cases. Club CRUD and invite links live here.
@@ -52,7 +53,8 @@ export class ClubsService {
     private readonly fees: ClubFeesService,
     private readonly announcements: ClubAnnouncementsService,
     private readonly moderation: ClubModerationService,
-    private readonly memberBadges: ClubMemberBadgesService
+    private readonly memberBadges: ClubMemberBadgesService,
+    private readonly badgeAwards: ClubBadgeAwardsService
   ) {}
 
   private stripHtmlTags(html: string | null | undefined): string {
@@ -722,6 +724,15 @@ export class ClubsService {
 
   getActiveMembers(clubId: string) {
     return this.memberBadges.getActiveMembers(clubId);
+  }
+
+  getHeroBadges(clubId: string) {
+    return this.memberBadges.getHeroBadges(clubId);
+  }
+
+  /** Fire-and-forget after a session is FINISHED; never throws. */
+  awardActivityBadges(sessionId: string) {
+    return this.badgeAwards.awardForSession(sessionId);
   }
 
   getClubMembers(...args: Parameters<ClubMembersService['getClubMembers']>) {

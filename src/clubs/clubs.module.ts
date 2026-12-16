@@ -11,6 +11,7 @@ import { ClubFeesService } from './services/club-fees.service';
 import { ClubAnnouncementsService } from './services/club-announcements.service';
 import { ClubModerationService } from './services/club-moderation.service';
 import { ClubMemberBadgesService } from './services/club-member-badges.service';
+import { ClubBadgeAwardsService } from './services/club-badge-awards.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -40,6 +41,7 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     ClubAnnouncementsService,
     ClubModerationService,
     ClubMemberBadgesService,
+    ClubBadgeAwardsService,
   ],
   exports: [ClubsService],
 })

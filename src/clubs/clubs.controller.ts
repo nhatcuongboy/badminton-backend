@@ -219,6 +219,13 @@ export class ClubsController {
     );
   }
 
+  /** userId → top-tier badge, for the marks on session player cards. */
+  @Public()
+  @Get(':id/members/hero-badges')
+  async getHeroBadges(@Param('id') clubId: string) {
+    return this.clubsService.getHeroBadges(clubId);
+  }
+
   /** Most active members for the club page's "Thành viên tích cực" card. */
   @Public()
   @Get(':id/members/active')
