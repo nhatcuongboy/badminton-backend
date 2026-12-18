@@ -109,6 +109,7 @@ function extractParams(
     'response',
     'userName',
     'feedbackTitle',
+    'adminNote',
     'note',
     'hostNotes',
     'reason',
@@ -125,7 +126,8 @@ function extractParams(
   read('courtName', 'courtName', 'courtDisplayName', 'court');
   read('roleName', 'roleName');
   if (typeof data.role === 'string') {
-    params.roleName = ROLE_NAMES[data.role]?.[locale] ?? (params.roleName || data.role);
+    params.roleName =
+      ROLE_NAMES[data.role]?.[locale] ?? (params.roleName || data.role);
   }
   // The rejected-with-reason string names its placeholder `{reason}`.
   if (!params.reason && params.response) params.reason = params.response;

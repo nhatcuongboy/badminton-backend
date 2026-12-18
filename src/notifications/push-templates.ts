@@ -303,6 +303,66 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       zh: '{userName} 提交了“{feedbackTitle}”。',
     },
   },
+  bug_report_in_progress: {
+    title: {
+      vi: 'Lỗi bạn báo đang được xử lý',
+      en: 'Your bug report is in progress',
+      zh: '您反馈的问题正在处理中',
+    },
+    message: {
+      vi: 'Chúng tôi đang xử lý báo lỗi "{feedbackTitle}" của bạn.',
+      en: 'We are working on your bug report "{feedbackTitle}".',
+      zh: '我们正在处理您反馈的问题“{feedbackTitle}”。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Chúng tôi đang xử lý báo lỗi "{feedbackTitle}" của bạn. Phản hồi: {adminNote}',
+        en: 'We are working on your bug report "{feedbackTitle}". Reply: {adminNote}',
+        zh: '我们正在处理您反馈的问题“{feedbackTitle}”。回复：{adminNote}',
+      },
+    },
+  },
+  bug_report_resolved: {
+    title: {
+      vi: 'Lỗi bạn báo đã được xử lý',
+      en: 'Your bug report is resolved',
+      zh: '您反馈的问题已解决',
+    },
+    message: {
+      vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được xử lý.',
+      en: 'Your bug report "{feedbackTitle}" has been resolved.',
+      zh: '您反馈的问题“{feedbackTitle}”已解决。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được xử lý. Phản hồi: {adminNote}',
+        en: 'Your bug report "{feedbackTitle}" has been resolved. Reply: {adminNote}',
+        zh: '您反馈的问题“{feedbackTitle}”已解决。回复：{adminNote}',
+      },
+    },
+  },
+  bug_report_closed: {
+    title: {
+      vi: 'Báo lỗi của bạn đã đóng',
+      en: 'Your bug report is closed',
+      zh: '您的问题反馈已关闭',
+    },
+    message: {
+      vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được đóng.',
+      en: 'Your bug report "{feedbackTitle}" has been closed.',
+      zh: '您反馈的问题“{feedbackTitle}”已关闭。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được đóng. Phản hồi: {adminNote}',
+        en: 'Your bug report "{feedbackTitle}" has been closed. Reply: {adminNote}',
+        zh: '您反馈的问题“{feedbackTitle}”已关闭。回复：{adminNote}',
+      },
+    },
+  },
   club_creation_approved: {
     title: {
       vi: 'Nhóm đã được tạo thành công',

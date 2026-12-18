@@ -1,11 +1,28 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { FeedbackType, NotificationType, Role } from '@prisma/client';
+import {
+  Feedback,
+  FeedbackStatus,
+  FeedbackType,
+  NotificationType,
+  Role,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { localizePush } from '../notifications/push-localization';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { QueryFeedbackDto } from './dto/query-feedback.dto';
 import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
+
+/** `PENDING` is absent: moving a report back to the queue is not news. */
+const BUG_STATUS_ACTIONS: Partial<Record<FeedbackStatus, string>> = {
+  IN_PROGRESS: 'bug_report_in_progress',
+  RESOLVED: 'bug_report_resolved',
+  CLOSED: 'bug_report_closed',
+};
+
+/** The note travels in the push payload, which FCM and APNs cap at 4 KB. */
+const NOTE_PREVIEW_LENGTH = 200;
 
 @Injectable()
 export class FeedbackService {
@@ -138,13 +155,17 @@ export class FeedbackService {
     return feedback;
   }
 
-  async updateStatus(id: string, dto: UpdateFeedbackStatusDto) {
+  async updateStatus(
+    id: string,
+    dto: UpdateFeedbackStatusDto,
+    adminId: string
+  ) {
     const feedback = await this.prisma.feedback.findUnique({ where: { id } });
     if (!feedback) {
       throw new NotFoundException('Feedback not found');
     }
 
-    return this.prisma.feedback.update({
+    const updated = await this.prisma.feedback.update({
       where: { id },
       data: {
         status: dto.status,
@@ -154,5 +175,56 @@ export class FeedbackService {
         user: { select: { id: true, name: true, email: true, image: true } },
       },
     });
+
+    if (updated.status !== feedback.status && updated.userId !== adminId) {
+      // Non-blocking: a failed notification must not fail the status change.
+      this.notifyReporter(updated).catch((error: unknown) => {
+        this.logger.error(
+          `Failed to notify the reporter of feedback ${updated.id}`,
+          error instanceof Error ? error.stack : String(error)
+        );
+      });
+    }
+
+    return updated;
+  }
+
+  /**
+   * In-app + push notification to whoever reported a bug. Contact messages
+   * are excluded. `url` (web) and `route` (app, including released versions)
+   * both open the reporter's feedback history.
+   */
+  private async notifyReporter(feedback: Feedback) {
+    const action = BUG_STATUS_ACTIONS[feedback.status];
+    if (feedback.type !== FeedbackType.BUG_REPORT || !action) return;
+
+    const note = Array.from(feedback.adminNote?.trim() ?? '');
+    const data = {
+      action,
+      feedbackId: feedback.id,
+      feedbackTitle: feedback.title,
+      feedbackStatus: feedback.status,
+      ...(note.length > 0 && {
+        adminNote:
+          note.length > NOTE_PREVIEW_LENGTH
+            ? `${note.slice(0, NOTE_PREVIEW_LENGTH).join('')}…`
+            : note.join(''),
+      }),
+      url: '/feedback',
+      route: '/feedback',
+    };
+    // Stored text is what released clients show for an action they don't know.
+    const { title, message } = localizePush(
+      { title: '', message: '', data },
+      'vi'
+    );
+
+    await this.notificationsService.createManyForUsers(
+      [feedback.userId],
+      NotificationType.SYSTEM,
+      title,
+      message,
+      data
+    );
   }
 }
