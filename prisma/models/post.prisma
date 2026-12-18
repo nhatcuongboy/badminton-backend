@@ -1,0 +1,169 @@
+// ===========================================
+// Newsfeed / Post System Models
+// ===========================================
+
+enum PostType {
+  USER
+  ACTIVITY
+}
+
+enum PostVisibility {
+  PUBLIC
+  FRIENDS // reserved for the future friend system
+  PRIVATE
+}
+
+enum ActivityType {
+  SESSION_CREATED
+  SESSION_RESULTS
+  CLUB_CREATED
+  CLUB_UPDATED
+  CLUB_MEMBER_JOINED
+  TOURNAMENT_CREATED
+  TOURNAMENT_FINISHED
+  AVATAR_UPDATED
+  COVER_PHOTO_UPDATED
+  USER_RATED
+  CLUB_AVATAR_UPDATED
+  CLUB_COVER_PHOTO_UPDATED
+  CLASS_CREATED
+  CLASS_UPDATED
+}
+
+model Post {
+  id       String  @id @default(cuid())
+  content  String  @db.Text
+  videoUrl String? // YouTube/Vimeo embed URL
+  location Json? // {name, lat, lng, address}
+  authorId String
+  author   User    @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
+
+  // Activity feed (auto-generated posts)
+  type         PostType       @default(USER)
+  activityType ActivityType?
+  metadata     Json? // shape depends on activityType, see src/activities/activity-metadata.types.ts
+  visibility   PostVisibility @default(PUBLIC)
+
+  images          PostImage[]
+  likes           PostLike[]
+  comments        PostComment[]
+  shares          PostShare[]
+  reports         PostReport[]
+  engagementBoost PostEngagementBoost?
+
+  // For repost/share
+  originalPostId String?
+  originalPost   Post?   @relation("PostShares", fields: [originalPostId], references: [id])
+  reposts        Post[]  @relation("PostShares")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([createdAt])
+  @@index([type, activityType])
+  @@map("posts")
+}
+
+// Server-managed aggregate engagement. This is intentionally separate from
+// PostLike so it can never be attributed to or pollute the behavior of a user.
+model PostEngagementBoost {
+  postId       String   @id
+  post         Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  targetCount  Int
+  currentCount Int      @default(0)
+  nextLikeAt   DateTime
+  endsAt       DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([nextLikeAt])
+  @@map("post_engagement_boosts")
+}
+
+model PostImage {
+  id       String @id @default(cuid())
+  postId   String
+  post     Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  url      String
+  publicId String
+  order    Int    @default(0)
+
+  @@index([postId])
+  @@map("post_images")
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation("UserPostLikes", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+  @@map("post_likes")
+}
+
+model PostComment {
+  id            String   @id @default(cuid())
+  postId        String
+  post          Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation("UserPostComments", fields: [userId], references: [id], onDelete: Cascade)
+  content       String   @db.Text
+  imageUrl      String?
+  imagePublicId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([postId])
+  @@index([userId])
+  @@map("post_comments")
+}
+
+model PostShare {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation("UserPostShares", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+  @@map("post_shares")
+}
+
+model PostReport {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter   User     @relation("UserPostReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@unique([postId, reporterId])
+  @@index([postId])
+  @@index([reporterId])
+  @@map("post_reports")
+}
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("BlockedByUsers", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedUsers", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId, createdAt(sort: Desc)])
+  @@index([blockedId])
+  @@map("user_blocks")
+}

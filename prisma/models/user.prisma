@@ -1,0 +1,273 @@
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  name               String
+  password           String? // For email/password auth
+  emailVerified      DateTime?
+  image              String?
+  imagePublicId      String? // Cloudinary public ID for avatar
+  coverPhoto         String? // Profile cover/banner image URL
+  coverPhotoPublicId String? // Cloudinary public ID for cover photo
+  role               Role      @default(PLAYER)
+
+  // Player related information
+  gender           Gender?
+  level            Int? // Stable level ID from level_definitions
+  levelDescription String?
+  phone            String?
+  searchTerms      String? // Normalized search string
+
+  // Newsfeed tracking
+  lastSeenFeedAt DateTime? // Last time user viewed the newsfeed
+
+  // Stream Chat terms acceptance. A null/outdated version means the user may
+  // receive a metadata-only chat request but cannot read its message payload.
+  chatTermsAcceptedVersion String?
+  chatTermsAcceptedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  playerRecords                  Player[]
+  hostedSessions                 Session[]                        @relation("HostedSessions")
+  hostedClasses                  Class[]                          @relation("HostedClasses")
+  courtPasses                    CourtPass[]                      @relation("CourtPassOwner")
+  accounts                       Account[]
+  sessions                       AuthSession[]
+  hostedTournaments              Tournament[]                     @relation("HostedTournaments")
+  managedTournaments             TournamentManager[]              @relation("ManagedTournaments")
+  managedSessions                SessionManager[]                 @relation("ManagedSessions")
+  tournamentPlayers              TournamentPlayer[]               @relation("TournamentPlayers")
+  tournamentRegistrationRequests TournamentRegistrationRequest[]  @relation("TournamentRegistrationRequester")
+  refreshTokens                  RefreshToken[]
+  webViewSessions                WebViewSession[]
+  paymentSettings                HostPaymentSettings[]
+  hostPayments                   PaymentRecord[]                  @relation("HostPayments")
+  registeredPayments             PaymentRecord[]                  @relation("RegisteredPayments")
+  ratingsGiven                   Rating[]                         @relation("RatingsGiven")
+  ratingsReceived                Rating[]                         @relation("RatingsReceived")
+  notifications                  Notification[]
+  notificationDevices            NotificationDevice[]
+  broadcastsCreated              BroadcastNotification[]          @relation("BroadcastCreator")
+  broadcastStates                BroadcastNotificationUserState[]
+  notificationInboxState         NotificationInboxState?
+  venueReviews                   VenueReview[]
+  clubReviews                    ClubReview[]
+
+  chatConversationsAsParticipantA ChatConversation[] @relation("ChatParticipantA")
+  chatConversationsAsParticipantB ChatConversation[] @relation("ChatParticipantB")
+  chatConversationsRequested      ChatConversation[] @relation("ChatRequester")
+  chatConversationsReceived       ChatConversation[] @relation("ChatRecipient")
+  chatBlocksCreated               ChatBlock[]        @relation("ChatBlocker")
+  chatBlocksReceived              ChatBlock[]        @relation("ChatBlocked")
+
+  // Payment reminders
+  paymentRemindersCreated  PaymentReminder[] @relation("PaymentReminderCreator")
+  paymentRemindersReceived PaymentReminder[] @relation("PaymentReminderRecipient")
+
+  // Club relations
+  hostedClubs        Club[]              @relation("HostClubs")
+  clubMemberships    ClubMember[]        @relation("UserClubs")
+  clubMonthlyMembers ClubMonthlyMember[] @relation("UserClubMonthlyMembers")
+  clubJoinRequests   ClubJoinRequest[]   @relation("UserClubJoinRequests")
+  clubAnnouncements  ClubAnnouncement[]  @relation("UserClubAnnouncements")
+
+  // Host player profiles / roster
+  hostPlayerProfiles  HostPlayerProfile[] @relation("HostPlayerProfiles")
+  promotedFromProfile HostPlayerProfile?  @relation("PromotedFromProfile")
+
+  // Image gallery
+  uploadedImages UserImage[] @relation("UserImages")
+
+  // Tournament referee (umpire accounts linked to this user)
+  refereeUmpires TournamentUmpire[] @relation("RefereeUmpires")
+
+  // Feedback
+  feedbacks              Feedback[]     @relation("UserFeedbacks")
+  submittedVenueRequests VenueRequest[] @relation("SubmittedVenueRequests")
+  reviewedVenueRequests  VenueRequest[] @relation("ReviewedVenueRequests")
+
+  // Venue rental management
+  managedVenues               VenueManager[]           @relation("VenueManagers")
+  rentalQuotes                VenueRentalQuote[]       @relation("RentalQuoteRequester")
+  rentalRequests              VenueRentalRequest[]     @relation("RentalRequester")
+  reviewedRentals             VenueRentalRequest[]     @relation("RentalReviewer")
+  cancelledRentals            VenueRentalRequest[]     @relation("RentalCanceller")
+  rentalProposals             VenueRentalProposal[]
+  rentalEvents                VenueRentalEvent[]
+  createdCourtBlocks          VenueCourtBlock[]        @relation("CourtBlockCreator")
+  createdRentals              VenueRentalRequest[]     @relation("RentalCreator")
+  submittedRentalTransactions VenueRentalTransaction[] @relation("RentalTransactionSubmitter")
+  processedRentalTransactions VenueRentalTransaction[] @relation("RentalTransactionProcessor")
+
+  // Post relations
+  posts        Post[]        @relation("UserPosts")
+  postLikes    PostLike[]    @relation("UserPostLikes")
+  postComments PostComment[] @relation("UserPostComments")
+  postShares   PostShare[]   @relation("UserPostShares")
+  postReports  PostReport[]  @relation("UserPostReports")
+
+  // User moderation
+  blockedUsers   UserBlock[] @relation("BlockedUsers")
+  blockedByUsers UserBlock[] @relation("BlockedByUsers")
+
+  // Favorite relations
+  favorites             Favorite[]             @relation("UserFavorites")
+  savedDiscoveryFilters SavedDiscoveryFilter[]
+
+  // Ranking points
+  pointTransactions PointTransaction[] @relation("UserPointTransactions")
+  pointsStates      UserPointsState[]  @relation("UserPointsStates")
+
+  // Verified (honor) ranking
+  rankedPointTransactions RankedPointTransaction[] @relation("UserRankedPoints")
+  honorReviewEntries      HonorReviewEntry[]       @relation("UserHonorReviewEntries")
+
+  // Editorial articles (news / long-form content)
+  authoredArticles Article[] @relation("AuthoredArticles")
+
+  // Monthly host awards
+  hostAwardEntries   HostAwardEntry[]    @relation("HostAwardEntries")
+  hostAwardSanctions HostAwardSanction[] @relation("HostAwardSanctions")
+
+  @@index([createdAt])
+  @@map("users")
+}
+
+enum DiscoveryFilterTab {
+  sessions
+  venues
+  clubs
+  tournaments
+}
+
+model SavedDiscoveryFilter {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tab            DiscoveryFilterTab
+  name           String             @db.VarChar(60)
+  normalizedName String             @db.VarChar(60)
+  version        Int                @default(1)
+  config         Json
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([userId, tab, normalizedName])
+  @@index([userId, tab, updatedAt])
+  @@map("saved_discovery_filters")
+}
+
+model LevelDescription {
+  id          String   @id @default(cuid())
+  level       Int      @unique
+  description String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("level_descriptions")
+}
+
+model LevelDefinition {
+  id         Int      @id
+  code       String   @unique
+  shortLabel String
+  sortOrder  Int
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([active, sortOrder])
+  @@map("level_definitions")
+}
+
+enum ViewTargetType {
+  VENUE
+  CLUB
+  SESSION
+  CLASS
+  SHUTTLECOCK
+}
+
+model ViewCount {
+  id         String         @id @default(cuid())
+  targetType ViewTargetType
+  targetId   String
+  count      Int            @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([targetType, targetId])
+  @@index([targetType])
+  @@index([targetId])
+  @@map("view_counts")
+}
+
+enum FavoriteType {
+  SESSION
+  CLASS
+  VENUE
+  CLUB
+  TOURNAMENT
+}
+
+model Favorite {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation("UserFavorites", fields: [userId], references: [id], onDelete: Cascade)
+  type      FavoriteType
+  targetId  String
+  createdAt DateTime     @default(now())
+
+  @@unique([userId, type, targetId])
+  @@index([userId, type])
+  @@index([type, targetId])
+  @@map("favorites")
+}
+
+enum Role {
+  HOST
+  PLAYER
+  ADMIN
+  REFEREE
+}
+
+// ===========================================
+// User Image Gallery (Feature: multi-image upload)
+// ===========================================
+
+enum ImageCategory {
+  SESSION_COVER
+  AVATAR
+  PROFILE_COVER
+  CLUB
+  CLUB_COVER
+  CLASS_COVER
+  COURT_PASS_IMAGE
+  QR_CODE
+  PAYMENT_PROOF
+  OTHER
+}
+
+model UserImage {
+  id           String        @id @default(cuid())
+  userId       String
+  url          String // Cloudinary secure URL
+  publicId     String // Cloudinary public ID
+  originalName String? // Original filename
+  format       String? // jpg, png, webp, etc.
+  width        Int?
+  height       Int?
+  bytes        Int?
+  category     ImageCategory @default(OTHER)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("UserImages", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, category])
+  @@map("user_images")
+}

@@ -10,7 +10,7 @@ Two repos: backend `/Users/cuongvnnguyen/Documents/vmito/vmito-be` (NestJS + Pri
 ## Backend
 
 - Build: `npm run build` → runs `nest build` into `dist/`. The dev process is usually a plain `node dist/src/main` (NO watch) — after rebuilding you must restart it or new code never loads: `kill <pid>; node --enable-source-maps dist/src/main &`.
-- Prisma: `npx prisma migrate dev` will demand a full DB reset because of pre-existing drift (`level_definitions` label columns added outside migrations). NEVER reset. Instead: write `prisma/migrations/<ts>_<name>/migration.sql` by hand, apply with `npx prisma db execute --schema prisma/schema.prisma --file <file>`, record with `npx prisma migrate resolve --applied <name>`, then `npx prisma generate`.
+- Prisma: `npx prisma migrate dev` will demand a full DB reset because of pre-existing drift (`level_definitions` label columns added outside migrations). NEVER reset. Instead: write `prisma/migrations/<ts>_<name>/migration.sql` by hand, apply with `npx prisma db execute --schema prisma --file <file>`, record with `npx prisma migrate resolve --applied <name>`, then `npx prisma generate`.
 - Auth for API driving: `POST /api/auth/register` + `POST /api/auth/login` (email/password, no verification step) → `data.accessToken` → `Authorization: Bearer`. Create throwaway `*@test.local` users; clean up after with a Prisma script (`user.deleteMany` cascades posts/likes/comments/notifications — delete their posts first so real feeds aren't polluted).
 
 ## Frontend

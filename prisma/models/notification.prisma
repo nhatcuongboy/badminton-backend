@@ -1,0 +1,156 @@
+// Notification System
+enum NotificationType {
+  SYSTEM // Admin broadcast notifications
+  SESSION // Session-related notifications
+  REGISTRATION // Registration status updates
+  PAYMENT // Payment-related notifications
+  CLUB // Club-related notifications
+  CLASS // Class-related notifications
+  TOURNAMENT // Tournament-related notifications
+  POST // Post interactions (like, comment)
+  VENUE_RENTAL // Venue rental workflow updates
+  VENUE_REQUEST // Venue request status updates (approved/rejected)
+  CHAT // Chat request metadata only; message text never enters this table
+}
+
+model Notification {
+  id              String           @id @default(cuid())
+  userId          String
+  type            NotificationType
+  title           String
+  message         String
+  data            Json? // Additional data (sessionId, playerId, etc.)
+  isRead          Boolean          @default(false)
+  dedupeKey       String?          @unique
+  occurrenceCount Int              @default(1)
+  createdAt       DateTime         @default(now())
+
+  user            User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDispatchJob NotificationPushDispatchJob?
+
+  @@index([userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+// Durable outbox for user-targeted notifications that must be retried (chat
+// requests use this so a transient FCM failure never rolls back the message).
+model NotificationPushDispatchJob {
+  id             String                     @id @default(cuid())
+  notificationId String                     @unique
+  status         NotificationDispatchStatus @default(PENDING)
+  attempts       Int                        @default(0)
+  availableAt    DateTime                   @default(now())
+  lockedAt       DateTime?
+  completedAt    DateTime?
+  lastError      String?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@map("notification_push_dispatch_jobs")
+}
+
+model BroadcastNotification {
+  id               String           @id @default(cuid())
+  type             NotificationType @default(SYSTEM)
+  title            String
+  message          String
+  data             Json?
+  createdById      String?
+  dedupeKey        String?          @unique
+  audienceCutoffAt DateTime
+  audienceCount    Int
+  deletedAt        DateTime?
+  createdAt        DateTime         @default(now())
+
+  createdBy   User?                             @relation("BroadcastCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  userStates  BroadcastNotificationUserState[]
+  dispatchJob BroadcastNotificationDispatchJob?
+
+  @@index([createdAt(sort: Desc)])
+  @@index([deletedAt, createdAt(sort: Desc)])
+  @@map("broadcast_notifications")
+}
+
+model BroadcastNotificationUserState {
+  id          String    @id @default(cuid())
+  broadcastId String
+  userId      String
+  readAt      DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  broadcast BroadcastNotification @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([broadcastId, userId])
+  @@index([userId])
+  @@index([broadcastId, readAt])
+  @@map("broadcast_notification_user_states")
+}
+
+model NotificationInboxState {
+  userId                    String    @id
+  broadcastReadThroughAt    DateTime?
+  broadcastDeletedThroughAt DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([broadcastReadThroughAt])
+  @@map("notification_inbox_states")
+}
+
+enum NotificationDispatchStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model BroadcastNotificationDispatchJob {
+  id          String                     @id @default(cuid())
+  broadcastId String                     @unique
+  status      NotificationDispatchStatus @default(PENDING)
+  cursor      String?
+  attempts    Int                        @default(0)
+  availableAt DateTime                   @default(now())
+  lockedAt    DateTime?
+  completedAt DateTime?
+  lastError   String?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+
+  broadcast BroadcastNotification @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@map("broadcast_notification_dispatch_jobs")
+}
+
+/// `userId` is null for a signed-out install that registered for general
+/// admin broadcasts only (POST /notifications/guest-devices). Signing in
+/// upserts the same token, which attaches the user.
+model NotificationDevice {
+  id         String   @id @default(cuid())
+  userId     String?
+  token      String   @unique
+  platform   String
+  appVersion String?
+  locale     String?
+  deviceId   String?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, deviceId])
+  @@map("notification_devices")
+}

@@ -1,0 +1,510 @@
+// Tournament Management Models
+
+model Tournament {
+  id                   String           @id @default(cuid())
+  slug                 String           @unique
+  name                 String
+  description          String?          @db.Text
+  startDate            DateTime
+  endDate              DateTime
+  hostId               String
+  venueId              String?
+  status               TournamentStatus @default(PREPARING)
+  sportType            SportType        @default(BADMINTON)
+  isPublished          Boolean          @default(false)
+  scheduleType         ScheduleType?
+  coverPhoto           String?
+  coverPhotoPublicId   String?
+  youtubeVideoUrls     String[]         @default([])
+  contactName          String?
+  contactEmail         String?
+  contactPhone         String?
+  // Self-registration: users may request to join while this is true (and the
+  // tournament is published + PREPARING, before registrationDeadline).
+  registrationOpen     Boolean          @default(false)
+  registrationDeadline DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  // Relations
+  host                 User                            @relation("HostedTournaments", fields: [hostId], references: [id])
+  venue                Venue?                          @relation(fields: [venueId], references: [id])
+  categories           Category[]
+  managers             TournamentManager[]
+  umpires              TournamentUmpire[]
+  scoringDevices       TournamentScoringDevice[]
+  courts               TournamentCourt[]
+  players              TournamentPlayer[]
+  pairs                TournamentPair[]
+  tournamentVenues     TournamentVenue[]
+  scheduleConfig       ScheduleConfiguration?
+  sponsors             TournamentSponsor[]
+  registrationRequests TournamentRegistrationRequest[]
+
+  @@map("tournaments")
+}
+
+// A sponsor displayed on a tournament's public page.
+model TournamentSponsor {
+  id           String   @id @default(cuid())
+  tournamentId String
+  name         String
+  logo         String?
+  logoPublicId String?
+  website      String?
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId])
+  @@map("tournament_sponsors")
+}
+
+enum TournamentStatus {
+  PREPARING
+  IN_PROGRESS
+  FINISHED
+  CANCELLED
+}
+
+// Per-tournament permission scopes that a host can grant to a manager.
+enum TournamentPermission {
+  RESULTS // Record results, live scoring, start/end matches, recalc standings
+  SCHEDULE // Scheduling, court & referee assignment, umpire management
+  PARTICIPANTS // Players, pairs, registrations, group assignment
+  STRUCTURE // Categories, format, group creation, generate matches/brackets
+}
+
+// A user (other than the host) granted scoped management rights over a tournament.
+model TournamentManager {
+  id           String                 @id @default(cuid())
+  tournamentId String
+  userId       String
+  permissions  TournamentPermission[]
+  addedById    String? // User who granted the access (host or system admin)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  // Relations
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User       @relation("ManagedTournaments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, userId])
+  @@index([userId])
+  @@map("tournament_managers")
+}
+
+enum ScheduleType {
+  NEXT_AVAILABLE
+  ASSIGNED
+}
+
+enum TournamentCourtStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+model Category {
+  id                     String                   @id @default(cuid())
+  tournamentId           String
+  name                   String
+  type                   CategoryType
+  registrationMode       CategoryRegistrationMode @default(TEAM)
+  teamSize               Int                      @default(2)
+  format                 CategoryFormat           @default(ROUND_ROBIN_TO_SE)
+  hasGroupStage          Boolean                  @default(false)
+  averageMatchDuration   Int?
+  groupCount             Int?
+  winnersPerGroup        Int?
+  playersPerGroup        Int?
+  matchFormat            MatchFormat              @default(BEST_OF_3)
+  eliminationMatchFormat MatchFormat?
+  thirdPlaceMatch        Boolean                  @default(false)
+  // Per-set scoring rules. Defaults to BWF (rally to 21, win-by-2, cap 30).
+  // pointCap = null means no hard cap (set ends only on winBy gap).
+  // Base fields apply to GROUP stage and as fallback for stages without overrides.
+  pointsToWin            Int                      @default(21)
+  winByTwo               Boolean                  @default(true)
+  pointCap               Int?                     @default(30)
+  // Per-stage scoring overrides. Null = inherit (knockout falls back to base;
+  // final falls back to knockout, then base).
+  knockoutPointsToWin    Int?
+  knockoutWinByTwo       Boolean?
+  knockoutPointCap       Int?
+  finalPointsToWin       Int?
+  finalWinByTwo          Boolean?
+  finalPointCap          Int?
+  formatConfig           Json?
+  // Self-registration: only effective while Tournament.registrationOpen is true.
+  registrationEnabled    Boolean                  @default(true)
+  maxRegistrations       Int? // null = unlimited
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  // Relations
+  tournament           Tournament                      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  registrations        CategoryRegistration[]
+  groups               CategoryGroup[]
+  matches              CategoryMatch[]
+  registrationRequests TournamentRegistrationRequest[]
+
+  @@unique([tournamentId, name])
+  @@map("categories")
+}
+
+enum CategoryFormat {
+  ROUND_ROBIN
+  SINGLE_ELIMINATION
+  ROUND_ROBIN_TO_SE
+  DOUBLE_ELIMINATION
+}
+
+enum MatchFormat {
+  BEST_OF_1
+  BEST_OF_3
+  BEST_OF_5
+}
+
+enum CategoryType {
+  MENS_SINGLE
+  WOMENS_SINGLE
+  MENS_DOUBLE
+  WOMENS_DOUBLE
+  MIXED_DOUBLE
+  CUSTOM
+}
+
+enum CategoryRegistrationMode {
+  INDIVIDUAL
+  TEAM
+}
+
+model CategoryRegistration {
+  id                 String   @id @default(cuid())
+  categoryId         String
+  tournamentPlayerId String?
+  tournamentPairId   String?
+  createdAt          DateTime @default(now())
+
+  // Relations
+  category           Category                       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  player             TournamentPlayer?              @relation(fields: [tournamentPlayerId], references: [id], onDelete: Cascade)
+  pair               TournamentPair?                @relation(fields: [tournamentPairId], references: [id], onDelete: Cascade)
+  groupRegistrations CategoryGroupRegistration[]
+  matchParticipants  CategoryMatchParticipant[]
+  selfRegistration   TournamentRegistrationRequest?
+
+  @@unique([categoryId, tournamentPlayerId])
+  @@unique([categoryId, tournamentPairId])
+  @@map("category_registrations")
+}
+
+model CategoryGroup {
+  id          String   @id @default(cuid())
+  categoryId  String
+  groupNumber Int
+  name        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  category      Category                    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  registrations CategoryGroupRegistration[]
+  matches       CategoryMatch[]
+
+  @@unique([categoryId, groupNumber])
+  @@map("category_groups")
+}
+
+model CategoryGroupRegistration {
+  id                     String   @id @default(cuid())
+  groupId                String
+  categoryRegistrationId String
+  createdAt              DateTime @default(now())
+
+  // Relations
+  group                CategoryGroup        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  categoryRegistration CategoryRegistration @relation(fields: [categoryRegistrationId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, categoryRegistrationId])
+  @@map("category_group_registrations")
+}
+
+model CategoryMatch {
+  id            String       @id @default(cuid())
+  categoryId    String
+  groupId       String?
+  round         String
+  matchNumber   Int
+  matchCode     String? // Optional human-readable code (e.g. "M01", "XD-VB01")
+  status        MatchStatus  @default(SCHEDULED)
+  startTime     DateTime?
+  endTime       DateTime?
+  courtId       String?
+  score         String?
+  sets          Json?
+  winnerId      String?
+  isDraw        Boolean      @default(false)
+  isForfeit     Boolean      @default(false) // Decided by forfeit/walkover; winnerId wins, the other side forfeited
+  player1Score  Int?
+  player2Score  Int?
+  player3Score  Int?
+  player4Score  Int?
+  player1Points Int? // Manually-assigned standings points for side 1 (pointsEarning = 'manual')
+  player2Points Int? // Manually-assigned standings points for side 2 (pointsEarning = 'manual')
+  matchFormat   MatchFormat? // Match format for this specific match/round
+  // Per-match overrides for set scoring rules. Null = inherit from category.
+  pointsToWin   Int?
+  winByTwo      Boolean?
+  pointCap      Int?
+  notes         String?
+  refereeName   String? // Name entered by the referee when ending the match (separate from assigned TournamentUmpire)
+
+  // Double-elimination bracket linkage. bracketType: 'UPPER' | 'LOWER' | 'GF'.
+  // Winner/loser routing is stored explicitly (plain ids, no FK) so advancement
+  // does not rely on positional index math (which only works for single elim).
+  bracketType       String? // null for single-elim/group matches
+  winnerNextMatchId String? // match the winner advances into
+  winnerNextSlot    Int? // participant position (1 or 2) in winnerNextMatch
+  loserNextMatchId  String? // match the loser drops into (lower bracket / 3rd place)
+  loserNextSlot     Int? // participant position (1 or 2) in loserNextMatch
+
+  // Live scoring fields
+  refereeId    String? // Assigned referee (TournamentUmpire) for live scoring
+  scoreVersion Int     @default(0) // Optimistic lock guard for rapid live updates
+  pointLog     Json? // Ordered point history for exact undo (array of { side, setNumber })
+
+  // Pickleball doubles serve state (only used while a PICKLEBALL doubles match
+  // is live; null for badminton, pickleball singles, or non-live matches).
+  servingSide  Int? // 1 = side 1, 2 = side 2 — which team currently serves
+  serverNumber Int? // 1 = first server, 2 = second server
+
+  // Schedule management fields
+  queueOrder        Int? // Priority order in queue for Next Available Court mode
+  isQueued          Boolean   @default(false) // Whether match is waiting for court assignment
+  scheduledDuration Int? // Expected match duration in minutes
+  estimatedEndTime  DateTime? // Calculated end time (startTime + scheduledDuration)
+  autoAssignedAt    DateTime? // When match was auto-assigned to court
+  assignedBy        String? // "AUTO" or userId who manually assigned
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  category          Category                   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  group             CategoryGroup?             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  court             TournamentCourt?           @relation("CourtMatches", fields: [courtId], references: [id])
+  currentCourtMatch TournamentCourt?           @relation("CurrentCourtMatch")
+  referee           TournamentUmpire?          @relation("MatchReferee", fields: [refereeId], references: [id], onDelete: SetNull)
+  participants      CategoryMatchParticipant[]
+
+  @@index([refereeId])
+  @@map("category_matches")
+}
+
+model CategoryMatchParticipant {
+  id                     String   @id @default(cuid())
+  matchId                String
+  categoryRegistrationId String
+  position               Int
+  createdAt              DateTime @default(now())
+
+  // Relations
+  match                CategoryMatch        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  categoryRegistration CategoryRegistration @relation(fields: [categoryRegistrationId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, categoryRegistrationId])
+  @@unique([matchId, position])
+  @@map("category_match_participants")
+}
+
+model TournamentUmpire {
+  id           String   @id @default(cuid())
+  tournamentId String
+  name         String
+  email        String?
+  phone        String?
+  notes        String?
+  userId       String? // Linked user account (makes this umpire a login-able referee)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  tournament Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User?           @relation("RefereeUmpires", fields: [userId], references: [id], onDelete: SetNull)
+  matches    CategoryMatch[] @relation("MatchReferee")
+
+  @@index([tournamentId])
+  @@index([userId])
+  @@map("tournament_umpires")
+}
+
+model TournamentScoringDevice {
+  id           String   @id @default(cuid())
+  tournamentId String
+  name         String
+  deviceType   String?
+  deviceId     String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@map("tournament_scoring_devices")
+}
+
+model TournamentCourt {
+  id                String                @id @default(cuid())
+  tournamentId      String
+  tournamentVenueId String?
+  courtNumber       Int
+  courtName         String?
+  status            TournamentCourtStatus @default(AVAILABLE)
+  currentMatchId    String?               @unique
+  notes             String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  // Relations
+  tournament      Tournament       @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  tournamentVenue TournamentVenue? @relation(fields: [tournamentVenueId], references: [id], onDelete: SetNull)
+  matches         CategoryMatch[]  @relation("CourtMatches")
+  currentMatch    CategoryMatch?   @relation("CurrentCourtMatch", fields: [currentMatchId], references: [id])
+  courtTimeSlots  CourtTimeSlot[]
+
+  @@unique([tournamentId, courtNumber])
+  @@map("tournament_courts")
+}
+
+model TournamentVenue {
+  id           String   @id @default(cuid())
+  tournamentId String
+  /// Null when using inline address mode (no Venue record created)
+  venueId      String?
+  /// Main location shown on public pages. Works for inline venues too, unlike
+  /// Tournament.venueId which can only point at a directory Venue.
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  /// Inline address fields — populated when venueId is null
+  name     String?
+  acronym  String?
+  placeId  String?
+  address  String?
+  lat      Float?
+  lng      Float?
+  district String?
+  city     String?
+
+  // Relations
+  tournament Tournament        @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  venue      Venue?            @relation(fields: [venueId], references: [id])
+  courts     TournamentCourt[]
+
+  @@index([tournamentId, isPrimary])
+  @@map("tournament_venues")
+}
+
+model TournamentPlayer {
+  id               String   @id @default(cuid())
+  tournamentId     String
+  name             String
+  code             String? // Human-readable player code (e.g. "VDV001", "XD01")
+  email            String?
+  phone            String?
+  gender           Gender?
+  level            Int?
+  levelDescription String?
+  notes            String?
+  image            String? // Cloudinary URL for avatar
+  imagePublicId    String? // Cloudinary public ID for avatar
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  tournament    Tournament             @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?                  @relation("TournamentPlayers", fields: [userId], references: [id])
+  registrations CategoryRegistration[]
+  pairMembers   TournamentPairMember[]
+
+  @@map("tournament_players")
+}
+
+model TournamentPair {
+  id           String        @id @default(cuid())
+  tournamentId String
+  name         String?
+  type         CategoryType?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // Relations
+  tournament    Tournament             @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  members       TournamentPairMember[]
+  registrations CategoryRegistration[]
+
+  @@map("tournament_pairs")
+}
+
+model TournamentPairMember {
+  id        String   @id @default(cuid())
+  pairId    String
+  playerId  String
+  position  Int
+  createdAt DateTime @default(now())
+
+  // Relations
+  pair   TournamentPair   @relation(fields: [pairId], references: [id], onDelete: Cascade)
+  player TournamentPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([pairId, playerId])
+  @@unique([pairId, position])
+  @@map("tournament_pair_members")
+}
+
+enum TournamentRegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// A user's request to join a tournament category. Organizers approve it, which
+// creates the TournamentPlayer(s) / pair and CategoryRegistration — linked
+// players then earn ranking points through the normal tournament flow.
+model TournamentRegistrationRequest {
+  id                     String                       @id @default(cuid())
+  tournamentId           String
+  categoryId             String
+  userId                 String // Requester
+  partnerUserIds         String[]                     @default([]) // Teammates with a Vmito account
+  guestPartnerNames      String[]                     @default([]) // Teammates without an account (no points)
+  phone                  String?
+  message                String?
+  status                 TournamentRegistrationStatus @default(PENDING)
+  response               String? // Organizer note / rejection reason
+  reviewedById           String?
+  reviewedAt             DateTime?
+  categoryRegistrationId String?                      @unique // Set on approval
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
+
+  // Relations
+  tournament           Tournament            @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  category             Category              @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user                 User                  @relation("TournamentRegistrationRequester", fields: [userId], references: [id], onDelete: Cascade)
+  categoryRegistration CategoryRegistration? @relation(fields: [categoryRegistrationId], references: [id], onDelete: SetNull)
+
+  @@index([tournamentId, status])
+  @@index([categoryId, status])
+  @@index([userId])
+  @@map("tournament_registration_requests")
+}
