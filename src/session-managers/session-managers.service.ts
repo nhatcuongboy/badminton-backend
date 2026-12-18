@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { Prisma, SessionPermission } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
@@ -38,8 +39,11 @@ const managerInclude = {
  * restricted to the session host and system admins: a co-host cannot escalate
  * by adding others. A co-host may only remove themselves.
  */
+import { storedPushText } from '../notifications/push-localization';
 @Injectable()
 export class SessionManagersService {
+  private readonly logger = new Logger(SessionManagersService.name);
+
   constructor(
     private prisma: PrismaService,
     private access: SessionAccessService,
@@ -181,9 +185,10 @@ export class SessionManagersService {
     userId: string,
     role?: string
   ) {
-    if (targetUserId !== userId) {
-      await this.loadManagedSession(sessionId, userId, role);
-    }
+    const session =
+      targetUserId !== userId
+        ? await this.loadManagedSession(sessionId, userId, role)
+        : null;
     const existing = await this.prisma.sessionManager.findUnique({
       where: { sessionId_userId: { sessionId, userId: targetUserId } },
       select: { id: true },
@@ -192,6 +197,14 @@ export class SessionManagersService {
 
     await this.prisma.sessionManager.delete({ where: { id: existing.id } });
     this.notifyAccessChanged(sessionId, targetUserId);
+    // Leaving on your own needs no notice.
+    if (session) {
+      void this.notifyRemoved(session, targetUserId).catch((error: unknown) => {
+        this.logger.warn(
+          `Co-host removal notification failed: ${String(error)}`
+        );
+      });
+    }
     return { id: existing.id };
   }
 
@@ -322,6 +335,25 @@ export class SessionManagersService {
         sessionName: session.name,
         action: 'session_manager_added',
       }
+    );
+  }
+
+  private async notifyRemoved(
+    session: { id: string; name: string | null },
+    userId: string
+  ) {
+    const data = {
+      action: 'session_manager_removed',
+      sessionId: session.id,
+      sessionName: session.name ?? '',
+    };
+    const { title, message } = storedPushText(data);
+    await this.notifications.createForUser(
+      userId,
+      'SESSION',
+      title,
+      message,
+      data
     );
   }
 

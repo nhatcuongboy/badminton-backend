@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { storedPushText } from '../notifications/push-localization';
 import {
   SubmitPaymentDto,
   ApprovePaymentDto,
@@ -192,8 +193,41 @@ export class PaymentsService {
     });
 
     await this.syncRemindersForPayment(paymentId);
+    this.notifyProofSubmitted(payment, userId);
 
     return updated;
+  }
+
+  /** The host has to confirm it, so tell them there is something to confirm. */
+  private notifyProofSubmitted(
+    payment: {
+      id: string;
+      hostId: string;
+      sessionId: string;
+      amount: number;
+    },
+    submitterId: string
+  ) {
+    if (payment.hostId === submitterId) return;
+
+    const data = {
+      action: 'payment_proof_submitted',
+      sessionId: payment.sessionId,
+      paymentId: payment.id,
+      amount: payment.amount,
+    };
+    const { title, message } = storedPushText(data);
+    void this.notifications
+      .createForUser(payment.hostId, 'PAYMENT', title, message, data, {
+        // A resubmission after a rejection refreshes the same row.
+        dedupeKey: `session:${payment.sessionId}:payment:${payment.id}:proof-submitted`,
+        conflictMode: 'COALESCE',
+      })
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Payment proof notification failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      });
   }
 
   // Recompute PaymentReminder status from the current state of its linked payments.
@@ -267,7 +301,9 @@ export class PaymentsService {
     const payment = await this.prisma.paymentRecord.findUnique({
       where: { id: paymentId },
       include: {
-        session: { select: { id: true, hostId: true, status: true, name: true } },
+        session: {
+          select: { id: true, hostId: true, status: true, name: true },
+        },
         player: { select: { userId: true } },
       },
     });
@@ -367,7 +403,9 @@ export class PaymentsService {
     const payment = await this.prisma.paymentRecord.findUnique({
       where: { id: paymentId },
       include: {
-        session: { select: { id: true, hostId: true, status: true, name: true } },
+        session: {
+          select: { id: true, hostId: true, status: true, name: true },
+        },
         player: { select: { userId: true } },
       },
     });

@@ -20,6 +20,7 @@ import { SessionMediaService } from './services/session-media.service';
 import { SessionBulkService } from './services/session-bulk.service';
 import { CrawledSessionService } from './services/crawled-session.service';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { SessionChangeNotifierService } from './services/session-change-notifier.service';
 import { SessionAccessModule } from '../common/session-access/session-access.module';
 import { FavoritesModule } from '../favorites/favorites.module';
 import { ActivitiesModule } from '../activities/activities.module';
@@ -43,6 +44,7 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
   ],
   controllers: [SessionsController],
   providers: [
+    SessionChangeNotifierService,
     SessionsService,
     SessionSchedulerService,
     SessionInputService,

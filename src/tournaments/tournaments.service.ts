@@ -32,6 +32,7 @@ import { TournamentParticipantsService } from './services/tournament-participant
  * Everything else is delegated to focused services under `./services/`, so
  * callers keep one entry point and an unchanged API.
  */
+import { TournamentCancellationNotifierService } from './services/tournament-cancellation-notifier.service';
 @Injectable()
 export class TournamentsService {
   constructor(
@@ -45,7 +46,8 @@ export class TournamentsService {
     private readonly query: TournamentQueryService,
     private readonly duplication: TournamentDuplicationService,
     private readonly venues: TournamentVenuesService,
-    private readonly participants: TournamentParticipantsService
+    private readonly participants: TournamentParticipantsService,
+    private readonly cancellationNotifier: TournamentCancellationNotifierService
   ) {}
 
   async create(dto: CreateTournamentDto, hostId: string) {
@@ -457,6 +459,13 @@ export class TournamentsService {
         }
       );
 
+      if (updateData.status === TournamentStatus.CANCELLED) {
+        // `existingTournament` still holds the status it had before.
+        void this.cancellationNotifier
+          .prepare(existingTournament, userId)
+          .then((notify) => notify());
+      }
+
       if (updateData.status === TournamentStatus.FINISHED) {
         // Announce champions on the newsfeed (fire-and-forget, self-caught).
         void this.activityFeedService.postTournamentFinished(id);
@@ -481,9 +490,15 @@ export class TournamentsService {
       throw new ForbiddenException('You can only delete your own tournaments');
     }
 
+    const notifyCancelled = await this.cancellationNotifier.prepare(
+      existingTournament,
+      userId,
+      { deleted: true }
+    );
     await this.prisma.tournament.delete({
       where: { id },
     });
+    void notifyCancelled();
 
     return { message: 'Tournament deleted successfully' };
   }

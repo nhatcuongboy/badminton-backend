@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   BadRequestException,
   ConflictException,
@@ -11,6 +11,7 @@ import {
   NotificationType,
 } from '@prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { storedPushText } from '../../notifications/push-localization';
 import { PrismaService } from '../../prisma/prisma.service';
 import { VenueAccessService } from '../venue-access.service';
 import {
@@ -22,6 +23,8 @@ import {
 /** Venue managers (owner/staff roles) and rental settings. */
 @Injectable()
 export class VenueManagersService {
+  private readonly logger = new Logger(VenueManagersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly venueAccess: VenueAccessService,
@@ -180,7 +183,7 @@ export class VenueManagersService {
     ) {
       await this.assertCanRemoveOwner(venueId);
     }
-    return this.prisma.venueManager.update({
+    const updated = await this.prisma.venueManager.update({
       where: { id: managerId },
       data: { role: dto.role },
       include: {
@@ -195,6 +198,13 @@ export class VenueManagersService {
         },
       },
     });
+    if (dto.role !== manager.role && manager.userId !== userId) {
+      void this.notifyTeamChange(venueId, manager.userId, {
+        action: 'venue_manager_role_updated',
+        ...(dto.role === VenueManagerRole.OWNER && { isOwner: 'true' }),
+      });
+    }
+    return updated;
   }
 
   async removeManager(
@@ -211,7 +221,37 @@ export class VenueManagersService {
     if (manager.role === VenueManagerRole.OWNER)
       await this.assertCanRemoveOwner(venueId);
     await this.prisma.venueManager.delete({ where: { id: managerId } });
+    if (manager.userId !== userId) {
+      void this.notifyTeamChange(venueId, manager.userId, {
+        action: 'venue_manager_removed',
+      });
+    }
     return { message: 'Venue manager removed successfully' };
+  }
+
+  /** Best effort: a failed notification never fails the owner's change. */
+  private async notifyTeamChange(
+    venueId: string,
+    recipientId: string,
+    change: { action: string; isOwner?: string }
+  ) {
+    try {
+      const venue = await this.prisma.venue.findUnique({
+        where: { id: venueId },
+        select: { name: true },
+      });
+      const data = { ...change, venueId, venueName: venue?.name ?? '' };
+      const { title, message } = storedPushText(data);
+      await this.notifications.createForUser(
+        recipientId,
+        NotificationType.VENUE_REQUEST,
+        title,
+        message,
+        data
+      );
+    } catch (error) {
+      this.logger.warn(`Venue team notification failed: ${String(error)}`);
+    }
   }
 
   async updateRentalSettings(

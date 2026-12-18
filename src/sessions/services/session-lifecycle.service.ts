@@ -191,6 +191,7 @@ export class SessionLifecycleService {
         sessionId: id,
         sessionName: existingSession.name,
         action: 'session_cancelled',
+        cancelledManually: 'true',
       },
       {
         dedupeKey: (recipientId) =>

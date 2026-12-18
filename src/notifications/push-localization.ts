@@ -52,6 +52,11 @@ export function localizePush(
   };
 }
 
+/** Stored title and message for an action: what clients that don't know it show. */
+export function storedPushText(data: Prisma.JsonObject) {
+  return localizePush({ title: '', message: '', data }, DEFAULT_PUSH_LOCALE);
+}
+
 function asRecord(data: Prisma.JsonValue): Record<string, unknown> | null {
   return data && typeof data === 'object' && !Array.isArray(data)
     ? (data as Record<string, unknown>)
@@ -110,6 +115,8 @@ function extractParams(
     'userName',
     'feedbackTitle',
     'adminNote',
+    'cancelledManually',
+    'isOwner',
     'note',
     'hostNotes',
     'reason',
