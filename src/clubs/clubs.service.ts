@@ -163,7 +163,20 @@ export class ClubsService {
   /**
    * Create a new club
    */
-  async createClub(hostId: string, role: Role, dto: CreateClubDto) {
+  async createClub(creatorId: string, role: Role, dto: CreateClubDto) {
+    const { schedules, socialLinks, hostUserId, hostName, ...clubData } = dto;
+    const isAdmin = role === Role.ADMIN;
+
+    // The leader ("Trưởng nhóm") is a Vmito account whenever there is one: an
+    // admin-picked user becomes the owner, everyone else owns what they
+    // create. `hostName` is kept only for an admin setting a club up for
+    // someone not on Vmito yet; a typed name next to a real account is what
+    // made the club page show a name nobody could find.
+    const hostId = (isAdmin && hostUserId?.trim()) || creatorId;
+    const provisionalHostName =
+      isAdmin && hostId === creatorId ? hostName?.trim() || null : null;
+    if (hostId !== creatorId) await this.ensureUserExists(hostId);
+
     // Check for duplicate name
     const existing = await this.prisma.club.findUnique({
       where: {
@@ -187,8 +200,6 @@ export class ClubsService {
 
     this.validateRequiredLevels(dto.requiredLevels);
 
-    const { schedules, socialLinks, ...clubData } = dto;
-
     // All clubs are approved immediately upon creation
     const clubStatus = ClubStatus.APPROVED;
 
@@ -210,6 +221,7 @@ export class ClubsService {
         data: {
           ...clubData,
           hostId,
+          hostName: provisionalHostName,
           slug,
           isPublic: dto.isPublic ?? true,
           status: clubStatus,
@@ -229,7 +241,7 @@ export class ClubsService {
           }),
           searchTerms: this.generateSearchTerms(
             dto.name,
-            dto.hostName,
+            provisionalHostName,
             dto.description,
             dto.location,
             venueInfo
@@ -253,18 +265,9 @@ export class ClubsService {
         },
       });
 
-      // Add member: if hostUserId provided (admin assigned), add that user;
-      // else if no hostName (not admin-provisioned), add the creator
-      if (dto.hostUserId) {
-        await tx.clubMember.create({
-          data: {
-            clubId: club.id,
-            userId: dto.hostUserId,
-            role: MemberRole.ADMIN,
-            status: MemberStatus.ACTIVE,
-          },
-        });
-      } else if (!dto.hostName) {
+      // The owner is the club's first ADMIN member, unless the club waits
+      // for a provisional leader who has no account yet.
+      if (!provisionalHostName) {
         await tx.clubMember.create({
           data: {
             clubId: club.id,
@@ -336,8 +339,19 @@ export class ClubsService {
       throw new NotFoundException('Club not found');
     }
 
+    const { schedules, socialLinks, hostUserId, hostName, ...updateData } = dto;
+    const leaderData = await this.resolveLeaderUpdate(
+      club,
+      userRole,
+      hostUserId,
+      hostName,
+      dto.name
+    );
+    const clubData = { ...updateData, ...leaderData };
+    const ownerId = leaderData.hostId ?? club.hostId;
+
     // Check for duplicate name if name is being changed
-    if (dto.name && dto.name !== club.name) {
+    if (dto.name && dto.name !== club.name && ownerId === club.hostId) {
       const existing = await this.prisma.club.findUnique({
         where: {
           hostId_name: { hostId: club.hostId, name: dto.name },
@@ -360,8 +374,6 @@ export class ClubsService {
     }
 
     this.validateRequiredLevels(dto.requiredLevels);
-
-    const { schedules, socialLinks, ...clubData } = dto;
 
     // If schedules provided, delete old and create new in transaction
     if (schedules !== undefined) {
@@ -530,6 +542,60 @@ export class ClubsService {
     await this.postClubUpdateActivity(club, updatedClub, dto, userId);
 
     return updatedClub;
+  }
+
+  /**
+   * The leader fields an edit may write. Only a system admin changes the
+   * leader: picking an account makes it the owner (and an ADMIN member) and
+   * drops any typed name; a typed name stays only while the club has no
+   * leader account. Club managers send `hostName` from older app versions;
+   * it is ignored so it can no longer hide the owner's real name.
+   */
+  private async resolveLeaderUpdate(
+    club: { id: string; hostId: string; name: string },
+    userRole: Role | undefined,
+    hostUserId: string | undefined,
+    hostName: string | undefined,
+    newName: string | undefined
+  ): Promise<{ hostId?: string; hostName?: string | null }> {
+    if (userRole !== Role.ADMIN) return {};
+    const leaderId = hostUserId?.trim();
+    if (!leaderId) {
+      return hostName === undefined
+        ? {}
+        : { hostName: hostName.trim() || null };
+    }
+    if (leaderId !== club.hostId) {
+      await this.ensureUserExists(leaderId);
+      const clash = await this.prisma.club.findUnique({
+        where: {
+          hostId_name: { hostId: leaderId, name: newName || club.name },
+        },
+        select: { id: true },
+      });
+      if (clash && clash.id !== club.id) {
+        throw new ConflictException('A club with this name already exists');
+      }
+    }
+    await this.prisma.clubMember.upsert({
+      where: { clubId_userId: { clubId: club.id, userId: leaderId } },
+      create: {
+        clubId: club.id,
+        userId: leaderId,
+        role: MemberRole.ADMIN,
+        status: MemberStatus.ACTIVE,
+      },
+      update: { role: MemberRole.ADMIN, status: MemberStatus.ACTIVE },
+    });
+    return { hostId: leaderId, hostName: null };
+  }
+
+  private async ensureUserExists(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
   }
 
   /**
