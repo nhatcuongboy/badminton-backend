@@ -91,6 +91,12 @@ export class PostsService {
     return this.feed.findByAuthor(...args);
   }
 
+  findImagesByAuthor(
+    ...args: Parameters<PostFeedService['findImagesByAuthor']>
+  ) {
+    return this.feed.findImagesByAuthor(...args);
+  }
+
   findOne(...args: Parameters<PostFeedService['findOne']>) {
     return this.feed.findOne(...args);
   }
