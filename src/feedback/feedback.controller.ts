@@ -79,8 +79,9 @@ export class FeedbackController {
   @Roles(Role.ADMIN)
   async updateStatus(
     @Param('id') id: string,
-    @Body() dto: UpdateFeedbackStatusDto
+    @Body() dto: UpdateFeedbackStatusDto,
+    @CurrentUser() admin: { userId: string }
   ) {
-    return this.feedbackService.updateStatus(id, dto);
+    return this.feedbackService.updateStatus(id, dto, admin.userId);
   }
 }

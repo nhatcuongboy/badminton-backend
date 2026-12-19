@@ -166,6 +166,82 @@ export class PostFeedService {
     };
   }
 
+  /**
+   * Photos from a user's own posts, newest post first, for the app profile's
+   * "Thư viện" tab. One flat list so a page is a full grid, which paging
+   * through posts (many without photos) cannot give.
+   *
+   * Visibility mirrors [findByAuthor] exactly. Only USER posts count:
+   * activity posts carry no uploaded photos, and leaving them out also
+   * skips the club-privacy filtering they need. A repost's photos belong to
+   * the original author, so they are not included either.
+   */
+  async findImagesByAuthor(
+    authorId: string,
+    page = 1,
+    limit = 30,
+    viewerId?: string
+  ) {
+    const take = Math.min(Math.max(limit, 1), 60);
+    const skip = (Math.max(page, 1) - 1) * take;
+    const empty = { images: [], total: 0, page, limit: take, hasMore: false };
+
+    if (viewerId && viewerId !== authorId) {
+      const blocked = await this.prisma.userBlock.findUnique({
+        where: {
+          blockerId_blockedId: {
+            blockerId: viewerId,
+            blockedId: authorId,
+          },
+        },
+        select: { id: true },
+      });
+      if (blocked) return empty;
+    }
+
+    const where: Prisma.PostImageWhereInput = {
+      post: {
+        authorId,
+        type: 'USER',
+        ...(viewerId === authorId ? {} : { visibility: 'PUBLIC' }),
+      },
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.postImage.findMany({
+        skip,
+        take,
+        where,
+        // `id` breaks ties so pages never overlap or skip a photo.
+        orderBy: [
+          { post: { createdAt: 'desc' } },
+          { order: 'asc' },
+          { id: 'asc' },
+        ],
+        select: {
+          id: true,
+          url: true,
+          postId: true,
+          post: { select: { createdAt: true } },
+        },
+      }),
+      this.prisma.postImage.count({ where }),
+    ]);
+
+    return {
+      images: rows.map((row) => ({
+        id: row.id,
+        url: row.url,
+        postId: row.postId,
+        createdAt: row.post.createdAt,
+      })),
+      total,
+      page,
+      limit: take,
+      hasMore: skip + rows.length < total,
+    };
+  }
+
   async findOne(id: string, userId?: string) {
     const post = await this.prisma.post.findUnique({
       where: { id },

@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { VenueAccessService } from '../../venues/venue-access.service';
 import { readRentalSegments } from '../rental-segments';
+import { rentalPaymentState } from '../rental-payment-state';
 import { VenuePricingService } from '../venue-pricing.service';
 import { VenueCourtCalendarService } from './venue-court-calendar.service';
 import { COURT_SLOT_MINUTES } from '../court-slot.constant';
@@ -160,6 +161,22 @@ export class VenueCourtScheduleService {
               contactName: true,
               contactPhone: true,
               status: true,
+              confirmedAmount: true,
+              noShowAt: true,
+              // Only the manager board reads money: it marks each booking
+              // paid / deposit in / unpaid at a glance.
+              ...(manager
+                ? {
+                    transactions: {
+                      select: {
+                        direction: true,
+                        status: true,
+                        amount: true,
+                        isAdjustment: true,
+                      },
+                    },
+                  }
+                : {}),
             },
           },
         },
@@ -288,6 +305,16 @@ export class VenueCourtScheduleService {
                   allocation?.request?.contactPhone ||
                   pendingRequest?.contactPhone ||
                   undefined,
+                paymentState:
+                  allocation?.request &&
+                  allocation.status !== VenueRentalAllocationStatus.HELD &&
+                  'transactions' in allocation.request
+                    ? rentalPaymentState({
+                        confirmedAmount: allocation.request.confirmedAmount,
+                        transactions: allocation.request.transactions,
+                      })
+                    : undefined,
+                isNoShow: allocation?.request?.noShowAt ? true : undefined,
               }
             : {}),
         };

@@ -42,6 +42,7 @@ import { CrawledSessionService } from './services/crawled-session.service';
  * `./services/` so callers (controller, scheduler, webhooks) keep one entry
  * point and an unchanged API.
  */
+import { SessionChangeNotifierService } from './services/session-change-notifier.service';
 @Injectable()
 export class SessionsService {
   constructor(
@@ -60,7 +61,8 @@ export class SessionsService {
     private readonly queue: SessionQueueService,
     private readonly media: SessionMediaService,
     private readonly bulk: SessionBulkService,
-    private readonly crawled: CrawledSessionService
+    private readonly crawled: CrawledSessionService,
+    private readonly changeNotifier: SessionChangeNotifierService
   ) {}
 
   async findOne(
@@ -998,6 +1000,8 @@ export class SessionsService {
     }
 
     this.sessionsGateway.notifySessionUpdate(id);
+    void this.changeNotifier.scheduleChanged(existingSession, session, userId);
+
     return session;
   }
 
@@ -1090,10 +1094,15 @@ export class SessionsService {
       }
     }
 
+    const notifyDeleted = await this.changeNotifier.prepareDeletion(
+      sessionIds,
+      userId
+    );
     await this.prisma.$transaction(async (tx) => {
       await tx.player.deleteMany({ where: { sessionId: { in: sessionIds } } });
       await tx.session.deleteMany({ where: { id: { in: sessionIds } } });
     });
+    void notifyDeleted();
 
     return { count: sessionIds.length };
   }
@@ -1120,6 +1129,11 @@ export class SessionsService {
       throw new ForbiddenException('Not authorized to delete this session');
     }
 
+    const notifyDeleted = await this.changeNotifier.prepareDeletion(
+      [id],
+      userId
+    );
+
     // Delete all players related to this session
     await this.prisma.player.deleteMany({
       where: { sessionId: id },
@@ -1129,6 +1143,8 @@ export class SessionsService {
     await this.prisma.session.delete({
       where: { id },
     });
+
+    void notifyDeleted();
 
     return { message: 'Session and related players deleted successfully' };
   }

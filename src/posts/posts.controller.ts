@@ -105,6 +105,25 @@ export class PostsController {
     );
   }
 
+  // Photos from the user's posts, flat and paged, for the app profile's
+  // "Thư viện" tab. Same visibility as 'user/:userId'.
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard)
+  @Get('user/:userId/images')
+  findImagesByAuthor(
+    @Param('userId') userId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Request() req?: AuthenticatedRequest
+  ) {
+    return this.postsService.findImagesByAuthor(
+      userId,
+      page ? parseInt(page) || 1 : 1,
+      limit ? parseInt(limit) || 30 : 30,
+      req?.user?.userId
+    );
+  }
+
   // TikTok / Vimeo preview data for a link in a post. Public because signed-out
   // visitors see the feed on web. Declared before ':id'.
   @Public()

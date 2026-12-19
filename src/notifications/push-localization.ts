@@ -52,6 +52,11 @@ export function localizePush(
   };
 }
 
+/** Stored title and message for an action: what clients that don't know it show. */
+export function storedPushText(data: Prisma.JsonObject) {
+  return localizePush({ title: '', message: '', data }, DEFAULT_PUSH_LOCALE);
+}
+
 function asRecord(data: Prisma.JsonValue): Record<string, unknown> | null {
   return data && typeof data === 'object' && !Array.isArray(data)
     ? (data as Record<string, unknown>)
@@ -109,6 +114,9 @@ function extractParams(
     'response',
     'userName',
     'feedbackTitle',
+    'adminNote',
+    'cancelledManually',
+    'isOwner',
     'note',
     'hostNotes',
     'reason',
@@ -125,7 +133,8 @@ function extractParams(
   read('courtName', 'courtName', 'courtDisplayName', 'court');
   read('roleName', 'roleName');
   if (typeof data.role === 'string') {
-    params.roleName = ROLE_NAMES[data.role]?.[locale] ?? (params.roleName || data.role);
+    params.roleName =
+      ROLE_NAMES[data.role]?.[locale] ?? (params.roleName || data.role);
   }
   // The rejected-with-reason string names its placeholder `{reason}`.
   if (!params.reason && params.response) params.reason = params.response;

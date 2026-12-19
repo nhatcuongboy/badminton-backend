@@ -25,6 +25,9 @@ import { PointsModule } from '../points/points.module';
 import { TournamentSchedulerService } from './tournament-scheduler.service';
 
 import { RecommendationsModule } from '../recommendations/recommendations.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { TournamentCancellationNotifierService } from './services/tournament-cancellation-notifier.service';
+
 @Module({
   imports: [
     PrismaModule,
@@ -36,6 +39,7 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     ActivitiesModule,
     PointsModule,
     RecommendationsModule,
+    NotificationsModule,
   ],
   controllers: [
     TournamentsController,
@@ -44,6 +48,7 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     ScheduleGeneratorController,
   ],
   providers: [
+    TournamentCancellationNotifierService,
     TournamentsService,
     TournamentCommonService,
     TournamentDiscoveryService,

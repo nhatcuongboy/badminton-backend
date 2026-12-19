@@ -230,6 +230,15 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       en: 'Session "{sessionName}" was cancelled by the system. The host didn\'t start on time.',
       zh: '"{sessionName}" 已被系统取消。主持人未按时开始。',
     },
+    // A host or admin cancelling or deleting it, not the scheduler.
+    messageWhen: {
+      param: 'cancelledManually',
+      message: {
+        vi: 'Kèo "{sessionName}" đã bị huỷ.',
+        en: 'Session "{sessionName}" was cancelled.',
+        zh: '"{sessionName}" 已取消。',
+      },
+    },
   },
   end_warning: {
     title: {
@@ -301,6 +310,66 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       vi: '{userName} vừa gửi "{feedbackTitle}".',
       en: '{userName} sent "{feedbackTitle}".',
       zh: '{userName} 提交了“{feedbackTitle}”。',
+    },
+  },
+  bug_report_in_progress: {
+    title: {
+      vi: 'Lỗi bạn báo đang được xử lý',
+      en: 'Your bug report is in progress',
+      zh: '您反馈的问题正在处理中',
+    },
+    message: {
+      vi: 'Chúng tôi đang xử lý báo lỗi "{feedbackTitle}" của bạn.',
+      en: 'We are working on your bug report "{feedbackTitle}".',
+      zh: '我们正在处理您反馈的问题“{feedbackTitle}”。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Chúng tôi đang xử lý báo lỗi "{feedbackTitle}" của bạn. Phản hồi: {adminNote}',
+        en: 'We are working on your bug report "{feedbackTitle}". Reply: {adminNote}',
+        zh: '我们正在处理您反馈的问题“{feedbackTitle}”。回复：{adminNote}',
+      },
+    },
+  },
+  bug_report_resolved: {
+    title: {
+      vi: 'Lỗi bạn báo đã được xử lý',
+      en: 'Your bug report is resolved',
+      zh: '您反馈的问题已解决',
+    },
+    message: {
+      vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được xử lý.',
+      en: 'Your bug report "{feedbackTitle}" has been resolved.',
+      zh: '您反馈的问题“{feedbackTitle}”已解决。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được xử lý. Phản hồi: {adminNote}',
+        en: 'Your bug report "{feedbackTitle}" has been resolved. Reply: {adminNote}',
+        zh: '您反馈的问题“{feedbackTitle}”已解决。回复：{adminNote}',
+      },
+    },
+  },
+  bug_report_closed: {
+    title: {
+      vi: 'Báo lỗi của bạn đã đóng',
+      en: 'Your bug report is closed',
+      zh: '您的问题反馈已关闭',
+    },
+    message: {
+      vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được đóng.',
+      en: 'Your bug report "{feedbackTitle}" has been closed.',
+      zh: '您反馈的问题“{feedbackTitle}”已关闭。',
+    },
+    messageWhen: {
+      param: 'adminNote',
+      message: {
+        vi: 'Báo lỗi "{feedbackTitle}" của bạn đã được đóng. Phản hồi: {adminNote}',
+        en: 'Your bug report "{feedbackTitle}" has been closed. Reply: {adminNote}',
+        zh: '您反馈的问题“{feedbackTitle}”已关闭。回复：{adminNote}',
+      },
     },
   },
   club_creation_approved: {
@@ -573,6 +642,74 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       vi: 'Bạn đã được thêm vào đội quản lý sân "{venueName}".',
       en: 'You were added to the team of "{venueName}".',
       zh: '您已加入“{venueName}”的管理团队。',
+    },
+  },
+  session_schedule_changed: {
+    title: {
+      vi: 'Kèo đã thay đổi',
+      en: 'Session updated',
+      zh: '场次信息已变更',
+    },
+    message: {
+      vi: 'Kèo "{sessionName}" vừa đổi thời gian hoặc địa điểm. Mở kèo để xem lại.',
+      en: 'The time or place of "{sessionName}" has changed. Open it to check.',
+      zh: '"{sessionName}" 的时间或地点已变更，请打开查看。',
+    },
+  },
+  tournament_cancelled: {
+    title: {
+      vi: 'Giải đấu đã bị huỷ',
+      en: 'Tournament cancelled',
+      zh: '赛事已取消',
+    },
+    message: {
+      vi: 'Giải "{tournamentName}" đã bị huỷ.',
+      en: '"{tournamentName}" has been cancelled.',
+      zh: '“{tournamentName}”已取消。',
+    },
+  },
+  venue_manager_removed: {
+    title: {
+      vi: 'Bạn không còn quản lý sân',
+      en: 'Removed from venue team',
+      zh: '您已被移出场馆团队',
+    },
+    message: {
+      vi: 'Bạn đã được gỡ khỏi đội quản lý sân "{venueName}".',
+      en: 'You were removed from the team of "{venueName}".',
+      zh: '您已被移出“{venueName}”的管理团队。',
+    },
+  },
+  venue_manager_role_updated: {
+    title: {
+      vi: 'Vai trò tại sân đã thay đổi',
+      en: 'Your venue role changed',
+      zh: '您在场馆的角色已变更',
+    },
+    message: {
+      vi: 'Vai trò của bạn tại sân "{venueName}" đã đổi thành quản lý.',
+      en: 'You are now a manager of "{venueName}".',
+      zh: '您现在是“{venueName}”的管理员。',
+    },
+    messageWhen: {
+      param: 'isOwner',
+      message: {
+        vi: 'Vai trò của bạn tại sân "{venueName}" đã đổi thành chủ sân.',
+        en: 'You are now an owner of "{venueName}".',
+        zh: '您现在是“{venueName}”的场主。',
+      },
+    },
+  },
+  session_manager_removed: {
+    title: {
+      vi: 'Bạn không còn là host phụ',
+      en: 'No longer a co-host',
+      zh: '你已不再是副主持人',
+    },
+    message: {
+      vi: 'Bạn đã được gỡ khỏi vai trò host phụ của kèo "{sessionName}".',
+      en: 'You were removed as a co-host of "{sessionName}".',
+      zh: '你已被移除“{sessionName}”的副主持人身份。',
     },
   },
   venue_request_approved: {

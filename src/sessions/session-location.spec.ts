@@ -203,7 +203,8 @@ describe('SessionsService location updates', () => {
       undefined as never,
       undefined as never,
       undefined as never,
-      undefined as never
+      undefined as never,
+      { scheduleChanged: jest.fn() } as never
     );
     return { service, session, venue };
   };
