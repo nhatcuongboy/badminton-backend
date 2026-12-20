@@ -1,0 +1,51 @@
+// ===========================================
+// Editorial articles (news / long-form content)
+// ===========================================
+
+enum ArticleCategory {
+  NEWS // Badminton news
+  TUTORIAL // Technique guides
+  TOURNAMENT // Tournament coverage
+  EQUIPMENT // Gear reviews
+  COMMUNITY // Community stories
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Article {
+  id                 String  @id @default(cuid())
+  slug               String  @unique // URL-friendly, generated from the title
+  locale             String  @default("vi") // vi | en | cn
+  translationGroupId String? // links the same article across locales
+
+  title              String
+  excerpt            String          @db.Text // ~160 chars, used as meta description
+  content            String          @db.Text // HTML produced by the TipTap editor
+  coverImage         String?
+  coverImagePublicId String? // Cloudinary public ID, for cleanup on replace/delete
+  category           ArticleCategory @default(NEWS)
+  tags               String[]        @default([])
+
+  status             ArticleStatus @default(DRAFT)
+  isFeatured         Boolean       @default(false)
+  readingTimeMinutes Int           @default(1) // derived from content length
+  viewCount          Int           @default(0)
+  publishedAt        DateTime? // set the first time the status becomes PUBLISHED
+
+  authorId String?
+  author   User?   @relation("AuthoredArticles", fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, locale, publishedAt])
+  @@index([status, category, publishedAt])
+  @@index([status, isFeatured, publishedAt])
+  @@index([translationGroupId])
+  @@index([authorId])
+  @@map("articles")
+}

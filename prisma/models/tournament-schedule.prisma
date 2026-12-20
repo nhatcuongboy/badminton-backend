@@ -1,0 +1,62 @@
+// ===========================================
+// Tournament Schedule Generator Models
+// ===========================================
+
+model ScheduleConfiguration {
+  id                   String   @id @default(cuid())
+  tournamentId         String   @unique
+  categoryPriorities   Json // Ordered array of category IDs
+  matchDurations       Json // { "POOL_PLAY": 60, "PLAYOFFS": 60 }
+  keepScheduledMatches Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tournament Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  timeSlots  ScheduleTimeSlot[]
+
+  @@map("schedule_configurations")
+}
+
+model ScheduleTimeSlot {
+  id         String   @id @default(cuid())
+  configId   String
+  date       DateTime
+  startTime  String // "09:00"
+  endTime    String // "17:00"
+  timeBuffer Int      @default(0) // minutes between matches
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  configuration ScheduleConfiguration @relation(fields: [configId], references: [id], onDelete: Cascade)
+  courtSlots    CourtTimeSlot[]
+
+  @@map("schedule_time_slots")
+}
+
+model CourtTimeSlot {
+  id          String   @id @default(cuid())
+  timeSlotId  String
+  courtId     String
+  constraints Json? // { categories?: string[], rounds?: string[], groups?: string[] }
+  createdAt   DateTime @default(now())
+
+  timeSlot ScheduleTimeSlot @relation(fields: [timeSlotId], references: [id], onDelete: Cascade)
+  court    TournamentCourt  @relation(fields: [courtId], references: [id], onDelete: Cascade)
+
+  @@unique([timeSlotId, courtId])
+  @@map("court_time_slots")
+}
+
+model GeneratedSchedule {
+  id             String   @id @default(cuid())
+  tournamentId   String
+  configSnapshot Json // Full configuration snapshot
+  assignments    Json // Array of { matchId, courtId, startTime, duration }
+  conflicts      Json // Array of unresolved conflicts
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime // Auto-delete after 1 hour
+
+  @@index([tournamentId])
+  @@index([expiresAt])
+  @@map("generated_schedules")
+}

@@ -1,0 +1,344 @@
+// ===========================================
+// Fixed Member Group Management Models
+// ===========================================
+
+model Club {
+  id          String  @id @default(cuid())
+  slug        String? @unique
+  hostId      String
+  name        String // "VIP", "Thường xuyên", etc.
+  hostName    String? // Provisional host name set by admin (not linked to a real user yet)
+  description String?
+  color       String? // Color for visual distinction
+  searchTerms String? // Normalized search string
+
+  // Club visibility and access settings
+  isPublic       Boolean        @default(false)
+  joinPolicy     ClubJoinPolicy @default(APPROVAL_REQUIRED)
+  maxMembers     Int?
+  image          String? // Cloudinary URL for club image (primary/cover)
+  imagePublicId  String? // Cloudinary public ID (primary/cover)
+  logo           String? // Cloudinary URL for club logo/avatar (distinct from cover)
+  logoPublicId   String? // Cloudinary public ID for logo
+  images         String[]       @default([]) // Multiple images functionality
+  imagePublicIds String[]       @default([]) // Multiple image public IDs
+  location       String? // Primary location/venue
+  defaultVenueId String? // Link to default venue
+  requiredLevels Int[]          @default([]) // Array of level IDs (empty = all)
+  socialLinks    Json? // Social media links (facebook, zalo, tiktok, instagram, youtube, website, other)
+  // Member activity badges ("Nhãn hoạt động"): off hides every badge of this
+  // club in every API and stops earned-badge notifications.
+  showActivityBadges Boolean @default(true)
+
+  // Statistics (cached for performance)
+  sessionCount       Int @default(0)
+  totalPlayersServed Int @default(0)
+
+  status            ClubStatus            @default(APPROVED)
+  operationalStatus ClubOperationalStatus @default(ACTIVE)
+  rejectionReason   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  host           User                @relation("HostClubs", fields: [hostId], references: [id], onDelete: Cascade)
+  defaultVenue   Venue?              @relation(fields: [defaultVenueId], references: [id], onDelete: SetNull)
+  members        ClubMember[]
+  feeConfigs     ClubFeeConfig[]
+  monthlyMembers ClubMonthlyMember[]
+  players        Player[]
+  sessions       Session[]
+  joinRequests   ClubJoinRequest[]
+  announcements  ClubAnnouncement[]
+  clubSessions   ClubSession[]
+  invite         ClubInvite?
+  schedules      ClubSchedule[]
+  playerProfiles HostPlayerProfile[]
+  reviews        ClubReview[]
+
+  // Review aggregate over VISIBLE reviews only; recomputed from the DB on every review write
+  averageRating Float?
+  reviewCount   Int    @default(0)
+
+  @@unique([hostId, name])
+  @@index([hostId])
+  @@index([isPublic])
+  @@map("clubs")
+}
+
+model ClubMember {
+  id     String @id @default(cuid())
+  clubId String
+  userId String
+
+  // Member role and status
+  role   MemberRole   @default(MEMBER)
+  status MemberStatus @default(ACTIVE)
+
+  // Activity tracking
+  attendanceCount Int       @default(0)
+  lastAttendedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation("UserClubs", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([userId])
+  @@index([clubId])
+  @@index([role])
+  @@index([status])
+  @@map("club_members")
+}
+
+model ClubFeeConfig {
+  id                  String   @id @default(cuid())
+  clubId              String
+  month               Int // Month (1-12)
+  year                Int // Year
+  maleFeeMonthly      Int? // Total monthly fee for males (for tracking)
+  femaleFeeMonthly    Int? // Total monthly fee for females (for tracking)
+  maleFeePerSession   Int? // Per-session fee for males (used in PaymentRecord)
+  femaleFeePerSession Int? // Per-session fee for females (used in PaymentRecord)
+  notes               String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, month, year])
+  @@index([clubId])
+  @@map("club_fee_configs")
+}
+
+model ClubMonthlyMember {
+  id        String   @id @default(cuid())
+  clubId    String
+  userId    String
+  month     Int
+  year      Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation("UserClubMonthlyMembers", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId, month, year])
+  @@index([clubId, month, year])
+  @@index([userId])
+  @@map("club_monthly_members")
+}
+
+// ===========================================
+// Club Management Enums
+// ===========================================
+
+enum ClubJoinPolicy {
+  OPEN // Anyone can join immediately
+  APPROVAL_REQUIRED // Requires admin approval
+  INVITATION_ONLY // Only invited users can join
+}
+
+enum MemberRole {
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Member-only reviews of a club (one per user), moderated by admins.
+model ClubReview {
+  id        String           @id @default(cuid())
+  clubId    String
+  userId    String
+  rating    Int // 1-5
+  comment   String? // up to 500 chars
+  status    ClubReviewStatus @default(VISIBLE)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([clubId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("club_reviews")
+}
+
+enum ClubReviewStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum ClubStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ClubOperationalStatus {
+  ACTIVE // Đang hoạt động bình thường
+  INACTIVE // Tạm ngừng hoạt động (host tự set)
+  DISSOLVED // Giải thể vĩnh viễn (chỉ admin set, không reversible)
+}
+
+// ===========================================
+// Club Join Request Model
+// ===========================================
+
+model ClubJoinRequest {
+  id        String            @id @default(cuid())
+  clubId    String
+  userId    String
+  message   String? // Optional message from requester
+  status    JoinRequestStatus @default(PENDING)
+  response  String? // Optional response from admin
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation("UserClubJoinRequests", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([clubId])
+  @@index([userId])
+  @@index([status])
+  @@map("club_join_requests")
+}
+
+// ===========================================
+// Club Announcement Model
+// ===========================================
+
+/// The club's shareable invite link (`/clubs/{slug}?invite={code}`). One live
+/// code per club: resetting replaces it, disabling deletes the row. Kept out of
+/// `clubs` so no endpoint that returns club scalars can leak the code.
+model ClubInvite {
+  id        String   @id @default(cuid())
+  clubId    String   @unique
+  code      String   @unique
+  useCount  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@map("club_invites")
+}
+
+model ClubAnnouncement {
+  id          String    @id @default(cuid())
+  clubId      String
+  authorId    String
+  title       String
+  content     String    @db.Text
+  pinnedUntil DateTime? // Optional pinning expiration
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  club   Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  author User @relation("UserClubAnnouncements", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([authorId])
+  @@index([pinnedUntil])
+  @@map("club_announcements")
+}
+
+// ===========================================
+// Club Session Tracking Model
+// ===========================================
+
+model ClubSession {
+  id              String   @id @default(cuid())
+  clubId          String
+  sessionId       String
+  attendanceCount Int      @default(0) // Number of club members who attended
+  createdAt       DateTime @default(now())
+
+  club    Club    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, sessionId])
+  @@index([clubId])
+  @@index([sessionId])
+  @@map("club_sessions")
+}
+
+// ===========================================
+// Club Schedule Model
+// ===========================================
+
+model ClubSchedule {
+  id        String  @id @default(cuid())
+  clubId    String
+  dayOfWeek Int // 0=CN, 1=T2, 2=T3, 3=T4, 4=T5, 5=T6, 6=T7
+  startTime String // "19:00"
+  endTime   String // "21:00"
+  notes     String?
+  isActive  Boolean @default(true) // Tắt/bật lịch mà không cần xóa
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([clubId, isActive])
+  @@map("club_schedules")
+}
+
+// ===========================================
+// Host / Club Managed Player Profiles (Roster)
+// ===========================================
+
+enum PlayerProfileStatus {
+  ACTIVE
+  PROMOTED
+  ARCHIVED
+}
+
+model HostPlayerProfile {
+  id     String              @id @default(cuid())
+  hostId String // User who owns this profile/roster (Host)
+  clubId String? // Optional: linked to a specific Club
+  name   String
+  gender Gender?
+  phone  String? // Helps distinguish duplicate names
+  level  Int? // Default level ID
+  notes  String? // Private host notes
+  status PlayerProfileStatus @default(ACTIVE)
+
+  // Link to real User after promotion
+  linkedUserId String?   @unique
+  promotedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  host              User                      @relation("HostPlayerProfiles", fields: [hostId], references: [id], onDelete: Cascade)
+  club              Club?                     @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  linkedUser        User?                     @relation("PromotedFromProfile", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  players           Player[]                  @relation("ProfileSessions")
+  pointTransactions PointTransaction[]
+  pointsStates      GuestProfilePointsState[]
+
+  @@index([hostId])
+  @@index([clubId])
+  @@index([hostId, name])
+  @@map("host_player_profiles")
+}

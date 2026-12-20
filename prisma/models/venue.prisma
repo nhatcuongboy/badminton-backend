@@ -1,0 +1,324 @@
+model Venue {
+  id                    String                       @id @default(cuid())
+  slug                  String?                      @unique
+  placeId               String?                      @unique // Google Place ID
+  name                  String
+  sportType             SportType                    @default(BADMINTON)
+  // Every sport the venue offers; always contains `sportType` (the primary sport used for slug/name/search).
+  sportTypes            SportType[]                  @default([BADMINTON])
+  acronym               String? // Venue acronym
+  description           String? // Venue description
+  searchTerms           String? // Normalized search string
+  address               String
+  streetAddress         String? // House number + street, extracted from `address`; invariant across admin reform, shared by old/new address composition
+  lat                   Float?
+  lng                   Float?
+  district              String?
+  city                  String?
+  wardOld               String? // Old ward/commune, extracted from `address`
+  newAddress            String? // New admin unit address (post Nghị quyết 60) — derived from streetAddress + newDistrict + newCity, not directly editable
+  newDistrict           String? // New ward/district name
+  newCity               String? // New city/province name if changed
+  isVerified            Boolean                      @default(false)
+  openingHours          String?
+  numberOfCourts        Int?
+  status                VenueStatus                  @default(ACTIVE)
+  phone                 String?
+  website               String?
+  hourlyRateFixed       Int?
+  hourlyRateWalkIn      Int?
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
+  sessions              Session[]
+  classes               Class[]
+  courtPasses           CourtPass[]
+  clubs                 Club[]
+  tournaments           Tournament[]
+  tournamentVenues      TournamentVenue[]
+  venueRequests         VenueRequest[]               @relation("RequestedVenue")
+  appliedRequests       VenueRequest[]               @relation("AppliedVenue")
+  priceBooks            VenuePriceBook[]
+  managers              VenueManager[]
+  rentalQuotes          VenueRentalQuote[]
+  rentalRequests        VenueRentalRequest[]
+  rentalSeries VenueRentalSeries[]
+  courts                VenueCourt[]
+  operatingPeriods      VenueOperatingPeriod[]
+  courtBlocks           VenueCourtBlock[]
+  courtAllocations      VenueRentalCourtAllocation[]
+  rentalPaymentSettings VenueRentalPaymentSettings?
+  reviews               VenueReview[]
+
+  // Review aggregate over VISIBLE reviews only; recomputed from the DB on every review write
+  averageRating Float?
+  reviewCount   Int    @default(0)
+
+  // Amenities
+  hasCarParking Boolean?
+  hasCanteen    Boolean?
+  wifiName      String?
+  wifiPassword  String?
+
+  // Status & Policy
+  closureStatus         ClosureStatus @default(OPERATING)
+  bookingPolicy         String?
+  locatedWithin         String?
+  timezone              String        @default("Asia/Ho_Chi_Minh")
+  rentalEnabled         Boolean       @default(false)
+  courtSelectionEnabled Boolean       @default(false)
+  scheduleNeedsReview   Boolean       @default(true)
+
+  // Images
+  coverPhoto               String?
+  coverPhotoPublicId       String?
+  courtLayoutImage         String?
+  courtLayoutImagePublicId String?
+  logo                     String?
+  logoPublicId             String?
+  images                   String[] @default([])
+  imagePublicIds           String[] @default([])
+
+  @@index([status])
+  @@index([city])
+  @@index([district])
+  @@index([lat, lng])
+  @@index([sportTypes], type: Gin)
+  @@map("venues")
+}
+
+model VenueReview {
+  id        String            @id @default(cuid())
+  venueId   String
+  userId    String
+  rating    Int // 1-5
+  comment   String? // up to 500 chars
+  status    VenueReviewStatus @default(VISIBLE)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, userId])
+  @@index([venueId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("venue_reviews")
+}
+
+enum VenueReviewStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum VenueStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ClosureStatus {
+  OPERATING
+  PERMANENTLY_CLOSED
+  TEMPORARILY_CLOSED
+}
+
+enum VenueDayType {
+  EVERYDAY
+  WEEKDAY
+  WEEKEND
+  HOLIDAY
+  SPECIFIC_DATE
+}
+
+enum VenueCustomerType {
+  FIXED
+  WALK_IN
+  STUDENT
+  MEMBER
+  CUSTOM
+}
+
+model VenuePriceBook {
+  id                 String    @id @default(cuid())
+  venueId            String
+  name               String
+  currency           String    @default("VND")
+  effectiveFrom      DateTime
+  effectiveTo        DateTime?
+  isActive           Boolean   @default(true)
+  priority           Int       @default(0)
+  notes              String?
+  priceImageUrl      String?
+  priceImagePublicId String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  venue        Venue              @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  rules        VenuePriceRule[]
+  rentalQuotes VenueRentalQuote[]
+  // Courts this price book applies to. Empty = every court of the venue.
+  courts       VenueCourt[]
+
+  @@index([venueId])
+  @@index([isActive])
+  @@index([effectiveFrom, effectiveTo])
+  @@map("venue_price_books")
+}
+
+model VenuePriceRule {
+  id                 String            @id @default(cuid())
+  priceBookId        String
+  dayType            VenueDayType
+  daysOfWeek         Int[]             @default([])
+  specificDate       DateTime?
+  startMinute        Int
+  endMinute          Int
+  customerType       VenueCustomerType
+  isStudent          Boolean           @default(false)
+  pricePerHour       Int
+  minimumMinutes     Int?
+  billingStepMinutes Int?
+  priority           Int               @default(0)
+  notes              String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  priceBook VenuePriceBook @relation(fields: [priceBookId], references: [id], onDelete: Cascade)
+
+  @@index([priceBookId])
+  @@index([dayType])
+  @@index([customerType])
+  @@map("venue_price_rules")
+}
+
+enum VenueManagerRole {
+  OWNER
+  MANAGER
+}
+
+model VenueManager {
+  id        String           @id @default(cuid())
+  venueId   String
+  userId    String
+  role      VenueManagerRole @default(MANAGER)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User  @relation("VenueManagers", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, userId])
+  @@index([userId])
+  @@map("venue_managers")
+}
+
+enum VenueCourtStatus {
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum VenueCourtBlockType {
+  MAINTENANCE
+  CLOSED
+  PRIVATE_EVENT
+  MANUAL_HOLD
+}
+
+model VenueCourt {
+  id           String           @id @default(cuid())
+  venueId      String
+  name         String
+  code         String
+  status       VenueCourtStatus @default(ACTIVE)
+  displayOrder Int              @default(0)
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  venue       Venue                        @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  blocks      VenueCourtBlock[]
+  allocations VenueRentalCourtAllocation[]
+  priceBooks  VenuePriceBook[]
+
+  @@unique([venueId, code])
+  @@index([venueId, status, displayOrder])
+  @@map("venue_courts")
+}
+
+model VenueOperatingPeriod {
+  id          String   @id @default(cuid())
+  venueId     String
+  dayOfWeek   Int
+  startMinute Int
+  endMinute   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, dayOfWeek, startMinute])
+  @@map("venue_operating_periods")
+}
+
+model VenueCourtBlock {
+  id              String              @id @default(cuid())
+  venueId         String
+  courtId         String?
+  type            VenueCourtBlockType
+  startTime       DateTime
+  endTime         DateTime
+  reason          String?
+  createdByUserId String
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  venue     Venue       @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  court     VenueCourt? @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  createdBy User        @relation("CourtBlockCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([venueId, startTime, endTime])
+  @@index([courtId, startTime, endTime])
+  @@map("venue_court_blocks")
+}
+
+enum VenueRequestType {
+  CREATE
+  UPDATE
+  PRICE_CORRECTION
+  IMAGE_CORRECTION
+  OWNERSHIP_CLAIM
+}
+
+enum VenueRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model VenueRequest {
+  id                String             @id @default(cuid())
+  type              VenueRequestType
+  status            VenueRequestStatus @default(PENDING)
+  submittedByUserId String
+  venueId           String?
+  appliedVenueId    String?
+  payload           Json
+  adminNote         String?
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  submittedBy  User   @relation("SubmittedVenueRequests", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  reviewedBy   User?  @relation("ReviewedVenueRequests", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  venue        Venue? @relation("RequestedVenue", fields: [venueId], references: [id], onDelete: SetNull)
+  appliedVenue Venue? @relation("AppliedVenue", fields: [appliedVenueId], references: [id], onDelete: SetNull)
+
+  @@index([submittedByUserId])
+  @@index([venueId])
+  @@index([appliedVenueId])
+  @@index([status])
+  @@index([type])
+  @@index([createdAt])
+  @@map("venue_requests")
+}

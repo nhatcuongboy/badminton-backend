@@ -1,0 +1,373 @@
+enum VenueRentalAllocationStatus {
+  HELD
+  RESERVED
+  CONFIRMED
+  RELEASED
+}
+
+enum VenueRentalStatus {
+  PENDING
+  COUNTER_OFFERED
+  AWAITING_DEPOSIT
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum VenueRentalProposalStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  SUPERSEDED
+  EXPIRED
+}
+
+enum VenueRentalEventType {
+  CREATED
+  APPROVED
+  REJECTED
+  COUNTER_OFFERED
+  PROPOSAL_ACCEPTED
+  PROPOSAL_DECLINED
+  PROPOSAL_EXPIRED
+  CANCELLED
+  SESSION_LINKED
+  COMPLETED
+  MANUAL_CREATED
+  COURTS_ALLOCATED
+  COURTS_REALLOCATED
+  PAYMENT_SUBMITTED
+  PAYMENT_APPROVED
+  PAYMENT_REJECTED
+  DEPOSIT_EXPIRED
+  REFUND_REQUIRED
+  REFUND_COMPLETED
+  RESCHEDULE_PROPOSED
+  RESCHEDULED
+  NO_SHOW_MARKED
+  NO_SHOW_CLEARED
+}
+
+enum VenueRentalDepositMode {
+  NONE
+  PERCENTAGE
+  FIXED
+}
+
+enum VenueRentalTransactionPurpose {
+  DEPOSIT
+  BALANCE
+  REFUND
+}
+
+enum VenueRentalTransactionDirection {
+  IN
+  OUT
+}
+
+enum VenueRentalPaymentMethod {
+  BANK_TRANSFER
+  CASH
+}
+
+enum VenueRentalTransactionStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+model VenueRentalPaymentSettings {
+  id                     String                 @id @default(cuid())
+  venueId                String                 @unique
+  bankName               String?
+  bankAccountNumber      String?
+  bankAccountName        String?
+  qrUrl                  String?
+  qrPublicId             String?
+  depositMode            VenueRentalDepositMode @default(NONE)
+  depositValue           Int                    @default(0)
+  depositDeadlineMinutes Int                    @default(30)
+  balanceDueHours        Int                    @default(2)
+  refundCutoffHours      Int                    @default(24)
+  refundBeforePercent    Int                    @default(100)
+  refundAfterPercent     Int                    @default(0)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@map("venue_rental_payment_settings")
+}
+
+enum VenueRentalSelectionMode {
+  AUTO_ASSIGN
+  SELECT_COURTS
+}
+
+enum VenueRentalSource {
+  ONLINE
+  MANUAL
+}
+
+model VenueRentalQuote {
+  id                String                   @id @default(cuid())
+  venueId           String
+  requesterId       String
+  startTime         DateTime
+  endTime           DateTime
+  numberOfCourts    Int
+  customerType      VenueCustomerType
+  currency          String                   @default("VND")
+  totalAmount       Int
+  priceBookId       String?
+  breakdown         Json
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  selectionMode     VenueRentalSelectionMode @default(AUTO_ASSIGN)
+  requestedCourtIds String[]                 @default([])
+  /// Multi-segment quotes only: [{ startTime, endTime, courtIds, amount, priceBookId }].
+  /// startTime/endTime then hold the envelope (earliest start, latest end).
+  segments          Json?
+  createdAt         DateTime                 @default(now())
+
+  venue       Venue                        @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  requester   User                         @relation("RentalQuoteRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  priceBook   VenuePriceBook?              @relation(fields: [priceBookId], references: [id], onDelete: SetNull)
+  request     VenueRentalRequest?
+  allocations VenueRentalCourtAllocation[]
+
+  @@index([venueId, startTime, endTime])
+  @@index([requesterId, createdAt])
+  @@index([expiresAt])
+  @@map("venue_rental_quotes")
+}
+
+model VenueRentalRequest {
+  id                            String                   @id @default(cuid())
+  venueId                       String
+  requesterId                   String?
+  quoteId                       String?                  @unique
+  createdByUserId               String?
+  source                        VenueRentalSource        @default(ONLINE)
+  selectionMode                 VenueRentalSelectionMode @default(AUTO_ASSIGN)
+  requestedCourtIds             String[]                 @default([])
+  allocationNeedsReview         Boolean                  @default(false)
+  sessionId                     String?
+  status                        VenueRentalStatus        @default(PENDING)
+  contactName                   String
+  contactPhone                  String
+  notes                         String?
+  rejectionReason               String?
+  confirmedStartTime            DateTime?
+  confirmedEndTime              DateTime?
+  confirmedNumberOfCourts       Int?
+  confirmedCustomerType         VenueCustomerType?
+  confirmedAmount               Int?
+  confirmedCurrency             String?
+  confirmedBreakdown            Json?
+  /// Copied from the quote on approval for multi-segment requests.
+  confirmedSegments             Json?
+  reviewedByUserId              String?
+  cancelledByUserId             String?
+  cancellationReason            String?
+  confirmedAt                   DateTime?
+  rejectedAt                    DateTime?
+  cancelledAt                   DateTime?
+  completedAt                   DateTime?
+  paymentDepositMode            VenueRentalDepositMode?
+  paymentDepositValue           Int?
+  paymentDepositDeadlineMinutes Int?
+  paymentBalanceDueHours        Int?
+  paymentRefundCutoffHours      Int?
+  paymentRefundBeforePercent    Int?
+  paymentRefundAfterPercent     Int?
+  paymentBankName               String?
+  paymentBankAccountNumber      String?
+  paymentBankAccountName        String?
+  paymentQrUrl                  String?
+  paymentQrPublicId             String?
+  depositAmount                 Int?
+  balanceAmount                 Int?
+  depositDueAt                  DateTime?
+  balanceDueAt                  DateTime?
+  depositReminderNotifiedAt     DateTime?
+  balanceOverdueNotifiedAt      DateTime?
+  noShowAt                      DateTime?
+  noShowMarkedById              String?
+  seriesId                      String?
+  createdAt                     DateTime                 @default(now())
+  updatedAt                     DateTime                 @updatedAt
+
+  venue            Venue                        @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  requester        User?                        @relation("RentalRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  quote            VenueRentalQuote?            @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  createdBy        User?                        @relation("RentalCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  session          Session?                     @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  series           VenueRentalSeries?           @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  reviewedBy       User?                        @relation("RentalReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  cancelledBy      User?                        @relation("RentalCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  proposals        VenueRentalProposal[]
+  events           VenueRentalEvent[]
+  courtAllocations VenueRentalCourtAllocation[]
+  transactions     VenueRentalTransaction[]
+
+  @@index([venueId, status, createdAt])
+  @@index([venueId, confirmedStartTime, confirmedEndTime])
+  @@index([requesterId, createdAt])
+  @@index([sessionId])
+  @@index([seriesId])
+  @@index([status, depositDueAt])
+  @@index([status, balanceDueAt])
+  @@map("venue_rental_requests")
+}
+
+model VenueRentalTransaction {
+  id                String                          @id @default(cuid())
+  requestId         String
+  purpose           VenueRentalTransactionPurpose
+  direction         VenueRentalTransactionDirection
+  method            VenueRentalPaymentMethod?
+  status            VenueRentalTransactionStatus    @default(PENDING)
+  amount            Int
+  currency          String                          @default("VND")
+  proofUrl          String?
+  proofPublicId     String?
+  notes             String?
+  submittedByUserId String?
+  processedByUserId String?
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  rejectedAt        DateTime?
+  /// REFUND only: where the player wants the money sent.
+  refundBankName      String?
+  refundAccountNumber String?
+  refundAccountName   String?
+  isAdjustment        Boolean                        @default(false)
+  batchId             String?
+  createdAt         DateTime                        @default(now())
+  updatedAt         DateTime                        @updatedAt
+
+  request     VenueRentalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  submittedBy User?              @relation("RentalTransactionSubmitter", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  processedBy User?              @relation("RentalTransactionProcessor", fields: [processedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, purpose, status])
+  @@index([status, createdAt])
+  @@index([batchId])
+  @@map("venue_rental_transactions")
+}
+
+enum VenueRentalSeriesStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CANCELLED
+}
+
+/// Weekly fixed booking. Each session is a normal VenueRentalRequest.
+model VenueRentalSeries {
+  id              String                  @id @default(cuid())
+  venueId         String
+  requesterId     String?
+  createdByUserId String
+  source          VenueRentalSource       @default(ONLINE)
+  status          VenueRentalSeriesStatus @default(PENDING)
+  contactName     String
+  contactPhone    String
+  notes           String?
+  customerType    VenueCustomerType
+  dayOfWeek       Int
+  startMinute     Int
+  endMinute       Int
+  courtIds        String[]                @default([])
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  venue    Venue                @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  requests VenueRentalRequest[]
+
+  @@index([venueId, status])
+  @@index([requesterId])
+  @@map("venue_rental_series")
+}
+
+enum VenueRentalProposalKind {
+  OFFER
+  RESCHEDULE
+}
+
+model VenueRentalProposal {
+  id                String                    @id @default(cuid())
+  requestId         String
+  kind              VenueRentalProposalKind   @default(OFFER)
+  segments          Json?
+  proposedById      String
+  startTime         DateTime
+  endTime           DateTime
+  numberOfCourts    Int
+  customerType      VenueCustomerType
+  currency          String                    @default("VND")
+  totalAmount       Int
+  priceBookId       String?
+  breakdown         Json
+  selectionMode     VenueRentalSelectionMode  @default(AUTO_ASSIGN)
+  requestedCourtIds String[]                  @default([])
+  status            VenueRentalProposalStatus @default(PENDING)
+  expiresAt         DateTime
+  respondedAt       DateTime?
+  createdAt         DateTime                  @default(now())
+
+  request    VenueRentalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  proposedBy User               @relation(fields: [proposedById], references: [id], onDelete: Restrict)
+
+  @@index([requestId, status, createdAt])
+  @@index([expiresAt, status])
+  @@map("venue_rental_proposals")
+}
+
+model VenueRentalEvent {
+  id         String               @id @default(cuid())
+  requestId  String
+  actorId    String?
+  type       VenueRentalEventType
+  fromStatus VenueRentalStatus?
+  toStatus   VenueRentalStatus?
+  payload    Json?
+  createdAt  DateTime             @default(now())
+
+  request VenueRentalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User?              @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+  @@map("venue_rental_events")
+}
+
+model VenueRentalCourtAllocation {
+  id         String                      @id @default(cuid())
+  venueId    String
+  courtId    String
+  quoteId    String?
+  requestId  String?
+  startTime  DateTime
+  endTime    DateTime
+  status     VenueRentalAllocationStatus
+  expiresAt  DateTime?
+  releasedAt DateTime?
+  createdAt  DateTime                    @default(now())
+  updatedAt  DateTime                    @updatedAt
+
+  venue   Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  court   VenueCourt          @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  quote   VenueRentalQuote?   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  request VenueRentalRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, startTime, endTime, status])
+  @@index([courtId, startTime, endTime, status])
+  @@index([quoteId, status])
+  @@index([requestId, status])
+  @@map("venue_rental_court_allocations")
+}

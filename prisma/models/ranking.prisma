@@ -1,0 +1,182 @@
+// ===========================================
+// Ranking Points System
+// ===========================================
+
+enum PointReason {
+  SESSION_MATCH_WIN
+  SESSION_MATCH_DRAW
+  SESSION_MATCH_LOSS
+  SESSION_PARTICIPATION
+  SESSION_HOSTED
+  TOURNAMENT_MATCH_WIN
+  TOURNAMENT_MATCH_DRAW
+  TOURNAMENT_MATCH_LOSS
+  TOURNAMENT_CHAMPION
+  TOURNAMENT_RUNNER_UP
+  TOURNAMENT_SEMIFINALIST
+  ADJUSTMENT
+}
+
+enum RankingTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+  DIAMOND
+}
+
+// Append-only ledger of points earned. Period leaderboards are SUMs over
+// occurredAt ranges; the unique constraint makes every award idempotent.
+model PointTransaction {
+  id             String      @id @default(cuid())
+  userId         String?
+  guestProfileId String?
+  sport          SportType   @default(BADMINTON)
+  points         Int
+  reason         PointReason
+  refType        String // MATCH | CATEGORY_MATCH | SESSION | CATEGORY | MANUAL
+  refId          String
+  occurredAt     DateTime
+  createdAt      DateTime    @default(now())
+
+  user         User?              @relation("UserPointTransactions", fields: [userId], references: [id], onDelete: Cascade)
+  guestProfile HostPlayerProfile? @relation(fields: [guestProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reason, refId])
+  @@unique([guestProfileId, reason, refId])
+  @@index([sport, occurredAt])
+  @@index([userId, sport, occurredAt])
+  @@index([guestProfileId, sport, occurredAt])
+  @@map("point_transactions")
+}
+
+model GuestProfilePointsState {
+  id          String      @id @default(cuid())
+  profileId   String
+  sport       SportType   @default(BADMINTON)
+  totalPoints Int         @default(0)
+  tier        RankingTier @default(BRONZE)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  profile HostPlayerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, sport])
+  @@index([sport, totalPoints])
+  @@map("guest_profile_points_states")
+}
+
+// Denormalized all-time totals per user+sport; source of truth for tier.
+model UserPointsState {
+  id          String      @id @default(cuid())
+  userId      String
+  sport       SportType   @default(BADMINTON)
+  // Player board only — hosting rewards are tracked separately in hostPoints
+  // so organising sessions cannot inflate a player's rank or tier.
+  totalPoints Int         @default(0)
+  tier        RankingTier @default(BRONZE)
+  hostPoints  Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user User @relation("UserPointsStates", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sport])
+  @@index([sport, totalPoints])
+  @@index([sport, hostPoints])
+  @@map("user_points_states")
+}
+
+// ===========================================
+// Verified ranking (honor board)
+// ===========================================
+// Separate from the activity ledger above: casual matches in sessions the
+// player did not organise, real accounts only, after anti-farming caps.
+
+enum RankedResultStatus {
+  INELIGIBLE // Cannot count (no real non-host player, too short, bad winners…)
+  VERIFIED // Counts; admins may still reject it
+  DISPUTED // A player objected; waits for an admin
+  REJECTED // Rejected by an admin
+}
+
+enum HonorReviewStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum HonorDecision {
+  PENDING
+  APPROVED
+  EXCLUDED
+}
+
+// One row per ranked player per verified match (losses carry 0 points) so match
+// counts, opponent diversity and fraud signals come from the same ledger.
+model RankedPointTransaction {
+  id              String      @id @default(cuid())
+  userId          String
+  sport           SportType   @default(BADMINTON)
+  reason          PointReason
+  basePoints      Int
+  multiplier      Float
+  points          Int
+  refType         String      @default("MATCH")
+  refId           String
+  opponentUserIds String[]
+  // Guests have no account: they are not in opponentUserIds, only counted.
+  guestOpponents  Int         @default(0)
+  sessionHostId   String? // organiser of the session (fraud signal)
+  matchMinutes    Int
+  occurredAt      DateTime
+  createdAt       DateTime    @default(now())
+
+  user User @relation("UserRankedPoints", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, refType, refId])
+  @@index([sport, occurredAt])
+  @@index([userId, sport, occurredAt])
+  @@index([refType, refId])
+  @@map("ranked_point_transactions")
+}
+
+model HonorReview {
+  id            String            @id @default(cuid())
+  sport         SportType
+  period        String // month | season | year
+  periodKey     String
+  status        HonorReviewStatus @default(DRAFT)
+  generatedAt   DateTime          @default(now())
+  publishedAt   DateTime?
+  publishedById String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  entries HonorReviewEntry[]
+
+  @@unique([sport, period, periodKey])
+  @@map("honor_reviews")
+}
+
+model HonorReviewEntry {
+  id          String        @id @default(cuid())
+  reviewId    String
+  userId      String
+  rank        Int // rank on the ranked board when generated
+  points      Int
+  matches     Int
+  opponents   Int
+  signals     Json
+  flags       String[]
+  decision    HonorDecision @default(PENDING)
+  note        String?
+  decidedById String?
+  decidedAt   DateTime?
+  publicRank  Int? // set on publish, counting only APPROVED entries
+
+  review HonorReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User        @relation("UserHonorReviewEntries", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@map("honor_review_entries")
+}

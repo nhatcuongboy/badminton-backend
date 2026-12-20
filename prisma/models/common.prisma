@@ -1,0 +1,13 @@
+// Enums shared by several domains.
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum SportType {
+  BADMINTON
+  PICKLEBALL
+}

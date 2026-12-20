@@ -196,7 +196,7 @@ export class ClubDiscoveryService {
 
     if (levels && levels.length > 0) {
       // An empty `requiredLevels` means "open to all levels" (see
-      // schema.prisma), so it should still surface under any level filter —
+      // prisma/models/club.prisma), so it should still surface under any level filter —
       // diverges from sessions/classes, which use a bare `hasSome`.
       andConditions.push({
         OR: [

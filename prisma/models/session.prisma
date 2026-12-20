@@ -1,0 +1,418 @@
+model Session {
+  id                     String        @id @default(cuid())
+  slug                   String?       @unique
+  name                   String
+  description            String?
+  notes                  String?
+  hostName               String?
+  hostPhone              String?
+  location               String? // Keeping for backward compatibility
+  customLocationName     String?
+  customLocationAddress  String?
+  customLocationPlaceId  String?
+  customLocationLat      Float?
+  customLocationLng      Float?
+  customLocationDistrict String?
+  customLocationCity     String?
+  venueId                String?
+  clubId                 String?
+  hostId                 String
+  sportType              SportType     @default(BADMINTON)
+  numberOfCourts         Int           @default(2)
+  searchTerms            String? // Normalized search string
+  sessionDuration        Int           @default(120)
+  maxPlayersPerCourt     Int           @default(8)
+  requirePlayerInfo      Boolean       @default(true)
+  status                 SessionStatus @default(PREPARING)
+  startTime              DateTime?
+  endTime                DateTime?
+
+  // Scheduling fields: planned times vs actual times
+  scheduledStartTime DateTime? // Original planned start time
+  scheduledEndTime   DateTime? // Original planned end time
+  gracePeriodEnd     DateTime? // End of 30-min grace period after scheduledEndTime
+
+  // Notification tracking (prevents duplicate cron notifications)
+  startReminderSentAt DateTime? // When start reminder was sent to host
+  endWarningSentAt    DateTime? // When 15-min-before-end warning was sent
+  cancelledAt         DateTime? // When session was auto-cancelled
+  autoStartedAt       DateTime? // When session was auto-started by the system
+
+  // Guest access settings
+  allowGuestJoin  Boolean @default(true) // Allow joining without account
+  allowNewPlayers Boolean @default(true) // Allow new players to join via session QR
+
+  // Host can stop self-registration while slots remain; host-added players are unaffected
+  registrationOpen Boolean @default(true)
+
+  // false: players start INACTIVE when the session starts and the host checks them in
+  autoCheckIn Boolean @default(true)
+
+  // Contact settings
+  allowZaloContact Boolean @default(false) // Allow players to contact host via Zalo
+
+  // Internal session settings (Kèo nội bộ)
+  isInternal Boolean @default(false)
+  accessCode String? @unique
+
+  // Player level requirements (empty array = all levels allowed)
+  requiredLevels Int[] @default([]) // Array of level IDs (empty = all)
+
+  courtColor         String    @default("#179a3b")
+  defaultMatchType   MatchType @default(DOUBLES) // Default match type for courts in this session
+  coverPhoto         String? // Cloudinary URL for session cover photo
+  coverPhotoPublicId String? // Cloudinary public ID for cover photo
+  images             String[]  @default([]) // Additional session images (max 5)
+  imagePublicIds     String[]  @default([]) // Cloudinary public IDs for additional images
+  shuttlecock        String?
+  referenceVideoUrl  String?
+
+  // Crawled (vãng lai) sessions imported from public Facebook posts — view-only
+  isCrawled            Boolean @default(false) // cờ phân biệt kèo cào Facebook
+  externalUrl          String? @unique // link bài FB gốc — chống trùng + điều hướng
+  crawlFingerprint     String? @unique // tác giả + nội dung FB chuẩn hoá — chống bài copy sang group khác
+  externalSource       String? // nguồn: tên group Facebook / "facebook"
+  externalAuthorUrl    String? // link trang cá nhân FB của chủ bài đăng
+  externalAuthorAvatar String? // ảnh đại diện FB của chủ bài (hotlink)
+  externalGroupUrl     String? // link group Facebook nguồn
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  courts    Court[]
+  matches   Match[]
+  players   Player[]
+  host      User     @relation("HostedSessions", fields: [hostId], references: [id])
+  venue     Venue?   @relation(fields: [venueId], references: [id])
+  club      Club?    @relation(fields: [clubId], references: [id], onDelete: SetNull)
+
+  // Fee & Payment relations
+  feeConfig           SessionFeeConfig?
+  paymentRecords      PaymentRecord[]
+  paymentReminders    PaymentReminder[]
+  expenses            SessionExpense[]
+  ratings             Rating[]
+  clubSessions        ClubSession[]
+  venueRentalRequests VenueRentalRequest[]
+  videos              SessionVideo[]
+  managers            SessionManager[]
+  managerInvites      SessionManagerInvite[]
+
+  @@index([isCrawled])
+  @@index([isInternal])
+  @@index([clubId])
+  @@index([sportType])
+  @@map("sessions")
+}
+
+// "Pass sân": a player hands over a court slot they booked but cannot use.
+// Community posts are owned by their author; posts imported from public
+// Facebook groups (isCrawled) have no owner and are read-only. The crawl
+// columns mirror Session's so both pipelines share one dedup contract.
+enum CourtPassStatus {
+  ACTIVE
+  PASSED // the owner found a taker
+  CANCELLED
+}
+
+model CourtPass {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  ownerId   String? // null for crawled posts
+  sportType SportType @default(BADMINTON)
+
+  venueId                String?
+  customLocationName     String?
+  customLocationAddress  String?
+  customLocationPlaceId  String?
+  customLocationLat      Float?
+  customLocationLng      Float?
+  customLocationDistrict String?
+  customLocationCity     String?
+
+  startTime  DateTime
+  endTime    DateTime
+  courtCount Int      @default(1)
+  courtNames String? // free text, e.g. "Sân 3, 4"
+
+  price         Int? // VND for the whole slot; null = negotiable
+  originalPrice Int? // what the owner paid, shown struck through
+
+  note           String?
+  images         String[] @default([])
+  imagePublicIds String[] @default([])
+
+  contactName  String?
+  contactPhone String?
+  zaloUrl      String?
+
+  status   CourtPassStatus @default(ACTIVE)
+  passedAt DateTime?
+
+  searchTerms String? // normalized search string
+
+  isCrawled            Boolean @default(false)
+  externalUrl          String? @unique // original Facebook post: dedup key + "Xem bài gốc"
+  crawlFingerprint     String? @unique // author + normalized text: catches cross-group copies
+  externalSource       String? // Facebook group name / "facebook"
+  externalAuthorName   String?
+  externalAuthorUrl    String?
+  externalAuthorAvatar String? // hotlinked
+  externalGroupUrl     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User?  @relation("CourtPassOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  venue Venue? @relation(fields: [venueId], references: [id], onDelete: SetNull)
+
+  @@index([status, endTime])
+  @@index([startTime])
+  @@index([isCrawled])
+  @@index([venueId])
+  @@index([ownerId])
+  @@map("court_passes")
+}
+
+// Per-session permission scopes that a host can grant to a co-host. Cancelling
+// or deleting a session, cloning, bulk edits, the co-host list and host bank
+// details are outside every scope: they stay with the host.
+enum SessionPermission {
+  COURTS // Courts, matches, scores, wait times, starting and ending the session
+  PLAYERS // Registrations, roster, check-in
+  FINANCE // Payment ledger: view, approve, reject, remind
+  SESSION // Session info, fee config, expenses, cost split, and irreversible edits
+}
+
+// A user (other than the host) granted scoped rights over one session. This is
+// a grant on a real account, never a separate identity: User.role is untouched
+// and Session.hostId stays the owner for money, awards and points.
+model SessionManager {
+  id          String              @id @default(cuid())
+  sessionId   String
+  userId      String
+  permissions SessionPermission[]
+  addedById   String? // User who granted the access (host, admin, or the host's QR invite)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  // Relations
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User    @relation("ManagedSessions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+  @@map("session_managers")
+}
+
+// One-time, short-lived code behind the on-court co-host QR. Only the SHA-256
+// of the code is stored, so a database read cannot produce a usable QR.
+model SessionManagerInvite {
+  id           String              @id @default(cuid())
+  sessionId    String
+  codeHash     String              @unique
+  permissions  SessionPermission[]
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  consumedById String?
+  createdById  String
+  createdAt    DateTime            @default(now())
+
+  // Relations
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("session_manager_invites")
+}
+
+// Match recordings the host links to a session ("Clip trận đấu"). Private to
+// the host and the session's approved players — never part of the public
+// session payload.
+model SessionVideo {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  url         String
+  title       String?  @db.VarChar(100)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+  @@map("session_videos")
+}
+
+model Player {
+  id                 String             @id @default(cuid())
+  sessionId          String
+  userId             String? // Linked user account (optional for guests)
+  createdByUserId    String? // Track who created this player during registration
+  playerNumber       Int
+  name               String?
+  gender             Gender?
+  level              Int? // Stable level ID from level_definitions
+  levelDescription   String?
+  desire             String?
+  phone              String?
+  preFilledByHost    Boolean            @default(false)
+  confirmedByPlayer  Boolean            @default(false)
+  requireConfirmInfo Boolean            @default(false)
+  currentWaitTime    Int                @default(0)
+  totalWaitTime      Int                @default(0)
+  waitingSince       DateTime? // Timestamp when player started waiting (for realtime calculation)
+  checkedInAt        DateTime? // Set once when the host checks the player in; pausing keeps it
+  matchesPlayed      Int                @default(0)
+  status             PlayerStatus       @default(WAITING)
+  currentCourtId     String?
+  courtPosition      Int? // Position on court (0-3), null when not on court
+  registrationStatus RegistrationStatus @default(APPROVED)
+
+  // Club fields
+  isClubMember   Boolean @default(false)
+  clubId         String? // Which club's fee to apply
+  clubFeeApplied Boolean @default(false)
+  customFee      Int? // Custom fee override for this player in this session only
+
+  // Host player profile / roster link
+  profileId String?
+
+  // Player-specific join fields
+  joinCode   String    @unique // Unique join code for this player slot
+  qrCodeData String? // QR code data for this player
+  isJoined   Boolean   @default(false) // Whether someone has joined this slot
+  isGuest    Boolean   @default(true) // True if joined without account
+  joinedAt   DateTime? // When the slot was filled
+
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  matchPlayers MatchPlayer[]
+  currentCourt Court?             @relation(fields: [currentCourtId], references: [id])
+  session      Session            @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user         User?              @relation(fields: [userId], references: [id])
+  club         Club?              @relation(fields: [clubId], references: [id])
+  profile      HostPlayerProfile? @relation("ProfileSessions", fields: [profileId], references: [id], onDelete: SetNull)
+
+  // Payment relation
+  paymentRecord PaymentRecord?
+
+  @@unique([sessionId, playerNumber])
+  @@index([clubId])
+  @@index([profileId])
+  @@map("players")
+}
+
+model Court {
+  id                 String         @id @default(cuid())
+  sessionId          String
+  courtNumber        Int
+  courtName          String?
+  direction          CourtDirection @default(HORIZONTAL)
+  status             CourtStatus    @default(EMPTY)
+  currentMatchId     String?        @unique
+  preSelectedPlayers Json? // JSON array of pre-selected players with positions
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  currentMatch       Match?         @relation("CurrentMatch", fields: [currentMatchId], references: [id])
+  session            Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  matches            Match[]        @relation("CourtMatches")
+  currentPlayers     Player[]
+
+  @@unique([sessionId, courtNumber])
+  @@map("courts")
+}
+
+model Match {
+  id           String        @id @default(cuid())
+  sessionId    String
+  courtId      String
+  status       MatchStatus   @default(IN_PROGRESS)
+  startTime    DateTime      @default(now())
+  endTime      DateTime?
+  isExtra      Boolean       @default(false) // Indicates match started after session endTime
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  currentCourt Court?        @relation("CurrentMatch")
+  players      MatchPlayer[]
+  court        Court         @relation("CourtMatches", fields: [courtId], references: [id])
+  session      Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  // Match result
+  score            String?
+  winnerIds        String?
+  isDraw           Boolean? @default(false)
+  notes            String?
+  shuttlecockCount Float?
+
+  // Verified ranking. Results count as soon as they are recorded; players can
+  // dispute and admins can reject. Null rankedStatus = predates the system.
+  resultSubmittedById    String?
+  rankedStatus           RankedResultStatus?
+  rankedIneligibleReason String?
+  rankedResolvedAt       DateTime?
+  rankedReviewedById     String? // admin who last set VERIFIED/REJECTED by hand
+  rankedReviewNote       String?
+  // Latest dispute by a player of the match (WRONG_RESULT | NOT_PARTICIPATED | OTHER).
+  rankedDisputeReason    String?
+  rankedDisputeNote      String?
+  rankedDisputedById     String?
+
+  @@index([rankedStatus, endTime])
+  @@map("matches")
+}
+
+model MatchPlayer {
+  id       String @id @default(cuid())
+  matchId  String
+  playerId String
+  position Int
+  match    Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+  @@unique([matchId, position])
+  @@map("match_players")
+}
+
+enum SessionStatus {
+  PREPARING
+  IN_PROGRESS
+  FINISHED
+  CANCELLED
+}
+
+enum PlayerStatus {
+  WAITING
+  PLAYING
+  FINISHED
+  READY
+  INACTIVE
+}
+
+enum CourtStatus {
+  EMPTY
+  IN_USE
+  READY
+}
+
+enum CourtDirection {
+  HORIZONTAL
+  VERTICAL
+}
+
+enum MatchType {
+  SINGLES
+  DOUBLES
+}
+
+// ... existing enums ...
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MatchStatus {
+  IN_PROGRESS
+  FINISHED
+  SCHEDULED
+  CANCELLED
+}

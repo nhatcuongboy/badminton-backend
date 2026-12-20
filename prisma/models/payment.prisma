@@ -1,0 +1,163 @@
+// ===========================================
+// Fee & Payment Management Models
+// ===========================================
+
+enum FeeType {
+  FIXED
+  SPLIT_EVENLY
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+}
+
+enum PaymentStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model SessionFeeConfig {
+  id             String   @id @default(cuid())
+  sessionId      String   @unique
+  feeType        FeeType
+  maleFee        Int? // Fee for male players (in VND), nullable for SPLIT_EVENLY
+  femaleFee      Int? // Fee for female players (in VND), nullable for SPLIT_EVENLY
+  splitTotal     Int? // Total amount to split (for SPLIT_EVENLY), set after session
+  splitPerPlayer Int? // Calculated amount per player (for SPLIT_EVENLY)
+  splitMaleAmount   Int? // Cost split: amount per male player, null when not set by the calculator
+  splitFemaleAmount Int? // Cost split: amount per female player
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("session_fee_configs")
+}
+
+model HostPaymentSettings {
+  id                String   @id @default(cuid())
+  userId            String
+  bankName          String?
+  bankAccountNumber String?
+  accountHolderName String?
+  qrCodeUrl         String?
+  qrCodePublicId    String? // Cloudinary public ID for QR code
+  isDefault         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("host_payment_settings")
+}
+
+model PaymentRecord {
+  id                 String         @id @default(cuid())
+  sessionId          String
+  playerId           String         @unique // One payment per player
+  registeredByUserId String? // User who registered this player (for multi-slot)
+  hostId             String
+  amount             Int // Amount in VND
+  splitLocked        Boolean        @default(false) // Set by the cost split: fee recalculation must not touch this record
+  paymentMethod      PaymentMethod?
+  status             PaymentStatus  @default(PENDING)
+  proofImageUrl      String?
+  proofImagePublicId String? // Cloudinary public ID for payment proof
+  proofNotes         String?
+  hostNotes          String?
+  submittedAt        DateTime?
+  approvedAt         DateTime?
+  approvedById       String? // Who approved it: hostId alone cannot tell a co-host's approval from the host's
+  rejectedAt         DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  // Relations
+  session       Session                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  player        Player                   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  host          User                     @relation("HostPayments", fields: [hostId], references: [id])
+  registeredBy  User?                    @relation("RegisteredPayments", fields: [registeredByUserId], references: [id])
+  reminderLinks PaymentReminderPayment[]
+
+  @@index([sessionId])
+  @@index([hostId])
+  @@index([registeredByUserId])
+  @@map("payment_records")
+}
+
+enum PaymentReminderType {
+  SINGLE_PAYMENT
+  AGGREGATE
+  CUSTOM
+}
+
+enum PaymentReminderStatus {
+  PENDING
+  AWAITING_CONFIRMATION
+  RESOLVED
+}
+
+// Host -> player payment reminders (per-payment, aggregate debt, or freeform custom).
+model PaymentReminder {
+  id                 String                @id @default(cuid())
+  type               PaymentReminderType
+  creatorId          String
+  recipientId        String
+  sessionId          String? // null for AGGREGATE (may span sessions) and CUSTOM
+  amount             Int // Amount in VND
+  note               String?
+  status             PaymentReminderStatus @default(PENDING)
+  reminderCount      Int                   @default(1)
+  lastRemindedAt     DateTime              @default(now())
+  resolvedAt         DateTime?
+  proofImageUrl      String? // CUSTOM only — SINGLE/AGGREGATE proof lives on PaymentRecord
+  proofImagePublicId String?
+  proofNotes         String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  creator   User                     @relation("PaymentReminderCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  recipient User                     @relation("PaymentReminderRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  session   Session?                 @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  payments  PaymentReminderPayment[]
+
+  @@index([creatorId, status])
+  @@index([recipientId, status])
+  @@map("payment_reminders")
+}
+
+// Join table linking a reminder to the PaymentRecord(s) it covers (1 for SINGLE_PAYMENT, N for AGGREGATE, none for CUSTOM).
+model PaymentReminderPayment {
+  id         String @id @default(cuid())
+  reminderId String
+  paymentId  String
+
+  reminder PaymentReminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  payment  PaymentRecord   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([reminderId, paymentId])
+  @@index([paymentId])
+  @@map("payment_reminder_payments")
+}
+
+model SessionExpense {
+  id        String   @id @default(cuid())
+  sessionId String
+  name      String
+  amount    Int // Amount in VND
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("session_expenses")
+}

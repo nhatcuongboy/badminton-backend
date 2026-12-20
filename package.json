@@ -27,6 +27,9 @@
     "seed:shuttlecocks": "ts-node -r tsconfig-paths/register scripts/seed-shuttlecocks.ts",
     "fix:social-avatars": "ts-node -r tsconfig-paths/register scripts/fix-expiring-social-avatars.ts"
   },
+  "prisma": {
+    "schema": "./prisma"
+  },
   "dependencies": {
     "@google/genai": "^1.50.1",
     "@nestjs/common": "^11.0.1",

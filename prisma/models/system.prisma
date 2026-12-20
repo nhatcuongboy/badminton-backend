@@ -1,0 +1,131 @@
+// Feedback & Bug Report System
+enum FeedbackType {
+  CONTACT
+  BUG_REPORT
+}
+
+enum FeedbackStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model Feedback {
+  id            String         @id @default(cuid())
+  type          FeedbackType
+  userId        String
+  title         String
+  description   String         @db.Text
+  imageUrl      String? // Screenshot URL
+  imagePublicId String? // Cloudinary public ID
+  status        FeedbackStatus @default(PENDING)
+  adminNote     String?        @db.Text
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user User @relation("UserFeedbacks", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("feedbacks")
+}
+
+// Global on/off switches read by clients at startup instead of being baked
+// into a frontend constants file, so toggling one doesn't require a redeploy.
+model FeatureFlag {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  enabled       Boolean  @default(false)
+  clientVisible Boolean  @default(true)
+  description   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+// Per-platform force-update switch for the mobile apps. Clients read it at
+// launch; when enabled and the installed version is below minVersion they show
+// a blocking "update" popup. Edited directly in the DB (no admin UI yet).
+model AppUpdatePolicy {
+  id         String   @id @default(cuid())
+  platform   String   @unique // 'ios' | 'android'
+  enabled    Boolean  @default(false)
+  minVersion String   @default("0.0.0")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("app_update_policies")
+}
+
+// Admin-configurable announcement popup shown to end users on page load.
+// Frontend dismissal is keyed by id + updatedAt, so editing content here
+// makes it reappear for users who already dismissed the previous version.
+model WelcomePopup {
+  id            String    @id @default(cuid())
+  title         String
+  description   String    @db.Text
+  imageUrl      String?
+  imagePublicId String?
+  ctaLabel      String?
+  ctaUrl        String?
+  isActive      Boolean   @default(true)
+  displayOrder  Int       @default(0) // higher shows first
+  startDate     DateTime?
+  endDate       DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([isActive, displayOrder])
+  @@map("welcome_popups")
+}
+
+// Long-form editorial content rendered at /[locale]/news/[slug] on the
+// frontend. Each row holds a single language; rows that are translations of
+// each other share a `translationGroupId` so the page can emit hreflang
+// alternates without a separate join table.
+// ===========================================
+// Audit Log System
+// ===========================================
+
+enum AuditLogAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  ERROR
+  HTTP_REQUEST
+  OTHER
+}
+
+model AuditLog {
+  id                 String         @id @default(cuid())
+  action             AuditLogAction
+  entity             String? // e.g. "Venue", "User", "Session"
+  entityId           String? // ID of the affected entity
+  userId             String? // Who performed the action
+  userEmail          String? // Denormalized for quick display
+  userName           String? // Denormalized for quick display
+  details            Json? // Flexible payload (old/new values, etc.)
+  ipAddress          String?
+  userAgent          String?
+  status             Int? // HTTP status code (alias for responseStatusCode)
+  errorMessage       String? // Error message if applicable
+  requestMethod      String? // GET, POST, PUT, DELETE, PATCH
+  requestUrl         String?
+  responseStatusCode Int?
+  durationMs         Int? // Request duration in milliseconds
+  createdAt          DateTime       @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([action])
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([responseStatusCode])
+  @@map("audit_logs")
+}

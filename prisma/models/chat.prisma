@@ -1,0 +1,51 @@
+enum ChatConversationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  CANCELLED
+}
+
+// Access/workflow metadata only. Stream remains the source of truth for all
+// message bodies, delivery state, unread state and realtime events.
+model ChatConversation {
+  id               String                 @id @default(cuid())
+  participantAId   String
+  participantBId   String
+  requesterId      String
+  recipientId      String
+  streamChannelId  String                 @unique
+  status           ChatConversationStatus
+  initialMessageId String?
+  idempotencyKey   String?                @unique
+  requestSentAt    DateTime?
+  activatedAt      DateTime?
+  declinedAt       DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  participantA User @relation("ChatParticipantA", fields: [participantAId], references: [id], onDelete: Cascade)
+  participantB User @relation("ChatParticipantB", fields: [participantBId], references: [id], onDelete: Cascade)
+  requester    User @relation("ChatRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipient    User @relation("ChatRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([participantAId, participantBId])
+  @@index([recipientId, status, createdAt(sort: Desc)])
+  @@index([requesterId, status, createdAt(sort: Desc)])
+  @@index([requesterId, requestSentAt])
+  @@map("chat_conversations")
+}
+
+model ChatBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("ChatBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("ChatBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("chat_blocks")
+}
