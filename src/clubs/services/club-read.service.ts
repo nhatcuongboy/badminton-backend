@@ -143,9 +143,15 @@ export class ClubReadService {
       };
     }
 
-    // hostName is a new field — cast once so TypeScript recognizes it
-    // (type will be fully resolved after TS server restarts post-migration)
-    const clubRecord = club as typeof club & { hostName: string | null };
+    // A typed leader name only stands in while the owner has no membership,
+    // i.e. an admin set the club up for someone not on Vmito. Next to a real
+    // owner it used to replace their name, so the page showed a leader nobody
+    // could find; then the owner's own name and avatar win. In the stand-in
+    // case the owner is the admin's account, whose avatar is not the leader's.
+    const ownerIsMember = club.members.some((m) => m.userId === club.hostId);
+    const provisionalHostName = ownerIsMember
+      ? null
+      : club.hostName?.trim() || null;
 
     // Fetch venues referenced by schedule notes to get district/city. Club
     // forms write each note as "<venue name> | <address>", so only the part
@@ -197,11 +203,11 @@ export class ClubReadService {
       averageRating: club.averageRating,
       reviewCount: club.reviewCount,
       totalPlayersServed: club.totalPlayersServed,
-      hostName: clubRecord.hostName ?? undefined,
-      host: {
-        ...club.host,
-        name: clubRecord.hostName ?? club.host.name,
-      },
+      hostName: provisionalHostName ?? undefined,
+      hostIsMember: ownerIsMember,
+      host: provisionalHostName
+        ? { ...club.host, name: provisionalHostName, image: null }
+        : club.host,
       schedules: club.schedules,
       defaultVenue: club.defaultVenue,
       members: club.members.map((m) => ({
@@ -393,6 +399,7 @@ export class ClubReadService {
         feeConfigs: {
           orderBy: [{ year: 'desc' }, { month: 'desc' }],
         },
+        host: { select: { id: true, name: true, image: true } },
       },
     });
 
@@ -403,8 +410,22 @@ export class ClubReadService {
     const guestProfileCounts =
       await this.clubAccess.getActiveGuestProfileCounts([club.id]);
 
+    // Same leader rule as the public detail: the club form shows the owner
+    // account when it is a member, and the typed name only otherwise.
+    const ownerMembership = await this.prisma.clubMember.findUnique({
+      where: { clubId_userId: { clubId: club.id, userId: club.hostId } },
+      select: { status: true },
+    });
+    const hostIsMember = ownerMembership?.status === MemberStatus.ACTIVE;
+    const hostName = hostIsMember ? null : club.hostName?.trim() || null;
+
     return {
       ...club,
+      hostName,
+      hostIsMember,
+      host: hostName
+        ? { ...club.host, name: hostName, image: null }
+        : club.host,
       memberCount: club._count.members + (guestProfileCounts.get(club.id) ?? 0),
       _count: undefined,
     };

@@ -9,7 +9,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { liveWaitTime } from '../common/wait-time.utils';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
-import { ConfigService } from '@nestjs/config';
 import { CourtDirection, SessionStatus } from '@prisma/client';
 import { VALID_LEVELS } from '../common/constants/level.constants';
 import {
@@ -23,6 +22,7 @@ import {
   removeVietnameseTones,
 } from '../common/utils/string.utils';
 import { ActivityFeedService } from '../activities/activity-feed.service';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { SessionAccessService } from '../common/session-access/session-access.service';
 import { SessionInputService } from './services/session-input.service';
 import { SessionListingService } from './services/session-listing.service';
@@ -43,11 +43,14 @@ import { CrawledSessionService } from './services/crawled-session.service';
  * point and an unchanged API.
  */
 import { SessionChangeNotifierService } from './services/session-change-notifier.service';
+/** DB feature flag: auto-post a SESSION_CREATED activity on session create. */
+export const NEWSFEED_SESSION_CREATED_FLAG = 'NEWSFEED_SESSION_CREATED_ENABLED';
+
 @Injectable()
 export class SessionsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly featureFlags: FeatureFlagsService,
     private readonly sessionsGateway: SessionsGateway,
     private readonly activityFeedService: ActivityFeedService,
     private readonly sessionAccess: SessionAccessService,
@@ -537,7 +540,7 @@ export class SessionsService {
       });
     }
 
-    if (this.configService.get<boolean>('newsfeed.sessionCreatedEnabled')) {
+    if (await this.featureFlags.isEnabled(NEWSFEED_SESSION_CREATED_FLAG)) {
       await this.activityFeedService.postSessionCreated({
         id: session.id,
         slug: session.slug,
