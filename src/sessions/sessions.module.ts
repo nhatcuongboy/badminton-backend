@@ -24,6 +24,7 @@ import { SessionChangeNotifierService } from './services/session-change-notifier
 import { SessionAccessModule } from '../common/session-access/session-access.module';
 import { FavoritesModule } from '../favorites/favorites.module';
 import { ActivitiesModule } from '../activities/activities.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { PointsModule } from '../points/points.module';
 import { RecommendationsModule } from '../recommendations/recommendations.module';
 
@@ -39,6 +40,7 @@ import { RecommendationsModule } from '../recommendations/recommendations.module
     SessionAccessModule,
     FavoritesModule,
     ActivitiesModule,
+    FeatureFlagsModule,
     PointsModule,
     RecommendationsModule,
   ],
