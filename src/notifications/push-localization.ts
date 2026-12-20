@@ -16,13 +16,16 @@ export interface LocalizablePush {
 /**
  * Maps whatever the client reported (`vi`, `en-US`, `zh_CN`, `cn`, ...) to a
  * locale we have copy for. Web uses `cn` for Chinese; the app sends `zh`.
+ *
+ * No locale at all (old installs, web) keeps the Vietnamese default. A locale
+ * we have no copy for (the app also ships `ja`, `ko`, `es`) gets English:
+ * those readers are far more likely to read English than Vietnamese.
  */
 export function normalizePushLocale(raw?: string | null): PushLocale {
   const language = raw?.trim().toLowerCase().split(/[-_]/)[0];
+  if (!language) return DEFAULT_PUSH_LOCALE;
   if (language === 'cn') return 'zh';
-  return (
-    PUSH_LOCALES.find((locale) => locale === language) ?? DEFAULT_PUSH_LOCALE
-  );
+  return PUSH_LOCALES.find((locale) => locale === language) ?? 'en';
 }
 
 /**
