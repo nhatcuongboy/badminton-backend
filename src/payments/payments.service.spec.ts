@@ -52,3 +52,52 @@ describe('PaymentsService decision notices', () => {
     expect(createForUser).not.toHaveBeenCalled();
   });
 });
+
+describe('PaymentsService proof notice', () => {
+  const submit = async (recipients: string[], submitter: string) => {
+    const createForUser = jest.fn().mockResolvedValue({});
+    const recipientsOf = jest.fn().mockResolvedValue(recipients);
+    const service = new PaymentsService(
+      {
+        paymentRecord: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'pay1',
+            amount: 50000,
+            status: PaymentStatus.PENDING,
+            sessionId: 's1',
+            hostId: 'host',
+            player: { userId: submitter },
+            registeredByUserId: null,
+          }),
+          update: jest.fn().mockResolvedValue({ id: 'pay1' }),
+        },
+        paymentReminderPayment: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
+      { recipients: recipientsOf } as never,
+      { createForUser } as never
+    );
+    await service.submit('pay1', {} as never, submitter);
+    await new Promise(setImmediate);
+    expect(recipientsOf).toHaveBeenCalledWith(
+      { id: 's1', hostId: 'host' },
+      'FINANCE'
+    );
+    return (createForUser.mock.calls as unknown[][]).map((call) => [
+      call[0],
+      (call[5] as { dedupeKey: string }).dedupeKey,
+    ]);
+  };
+
+  it('tells the host and finance co-hosts, each on their own row', async () => {
+    const key = 'session:s1:payment:pay1:proof-submitted';
+    expect(await submit(['host', 'cohost'], 'p1')).toEqual([
+      ['host', key],
+      ['cohost', `${key}:user:cohost`],
+    ]);
+  });
+
+  it('skips a co-host who submitted their own proof', async () => {
+    const told = await submit(['host', 'cohost'], 'cohost');
+    expect(told.map(([userId]) => userId)).toEqual(['host']);
+  });
+});

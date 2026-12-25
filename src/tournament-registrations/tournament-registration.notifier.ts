@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationType, TournamentPermission } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { storedPushText } from '../notifications/push-localization';
 
 interface RequestContext {
   requestId: string;
@@ -25,22 +26,7 @@ export class TournamentRegistrationNotifier {
 
   /** Host + managers who can review participants, and the named partners. */
   async submitted(ctx: RequestContext, hostId: string): Promise<void> {
-    const managers = await this.safe(() =>
-      this.prisma.tournamentManager.findMany({
-        where: {
-          tournamentId: ctx.tournamentId,
-          permissions: { has: TournamentPermission.PARTICIPANTS },
-        },
-        select: { userId: true },
-      })
-    );
-    const reviewers = new Set([
-      hostId,
-      ...(managers ?? []).map((m) => m.userId),
-    ]);
-    reviewers.delete(ctx.requesterId);
-
-    for (const userId of reviewers) {
+    for (const userId of await this.reviewerIds(ctx, hostId)) {
       await this.send(
         userId,
         'New tournament registration',
@@ -57,6 +43,24 @@ export class TournamentRegistrationNotifier {
         ctx,
         'tournament_registration_partner_added'
       );
+    }
+  }
+
+  /** The same people `submitted` told, so none keeps waiting for it. */
+  async withdrawn(ctx: RequestContext, hostId: string): Promise<void> {
+    const action = 'tournament_registration_withdrawn';
+    const { title, message } = storedPushText({
+      action,
+      requesterName: ctx.requesterName,
+      categoryName: ctx.categoryName,
+      tournamentName: ctx.tournamentName,
+    });
+    const recipients = new Set([
+      ...(await this.reviewerIds(ctx, hostId)),
+      ...ctx.partnerUserIds,
+    ]);
+    for (const userId of recipients) {
+      await this.send(userId, title, message, ctx, action);
     }
   }
 
@@ -86,6 +90,24 @@ export class TournamentRegistrationNotifier {
         response
       );
     }
+  }
+
+  private async reviewerIds(ctx: RequestContext, hostId: string) {
+    const managers = await this.safe(() =>
+      this.prisma.tournamentManager.findMany({
+        where: {
+          tournamentId: ctx.tournamentId,
+          permissions: { has: TournamentPermission.PARTICIPANTS },
+        },
+        select: { userId: true },
+      })
+    );
+    const reviewers = new Set([
+      hostId,
+      ...(managers ?? []).map((m) => m.userId),
+    ]);
+    reviewers.delete(ctx.requesterId);
+    return reviewers;
   }
 
   private async send(

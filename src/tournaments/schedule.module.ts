@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { TournamentsGatewayModule } from './realtime/tournaments-gateway.module';
 import { ScheduleService } from './services/schedule.service';
 import { TournamentChangeNotifierService } from './services/tournament-change-notifier.service';
+import { TournamentPeopleNotifierService } from './services/tournament-people-notifier.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
@@ -15,7 +16,15 @@ import { NotificationsModule } from '../notifications/notifications.module';
  */
 @Module({
   imports: [PrismaModule, TournamentsGatewayModule, NotificationsModule],
-  providers: [ScheduleService, TournamentChangeNotifierService],
-  exports: [ScheduleService, TournamentChangeNotifierService],
+  providers: [
+    ScheduleService,
+    TournamentChangeNotifierService,
+    TournamentPeopleNotifierService,
+  ],
+  exports: [
+    ScheduleService,
+    TournamentChangeNotifierService,
+    TournamentPeopleNotifierService,
+  ],
 })
 export class ScheduleModule {}

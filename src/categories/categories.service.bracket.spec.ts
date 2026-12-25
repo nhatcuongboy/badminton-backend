@@ -7,6 +7,7 @@ import { TournamentsGateway } from '../tournaments/realtime/tournaments.gateway'
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { ScheduleService } from '../tournaments/services/schedule.service';
 import { TournamentChangeNotifierService } from '../tournaments/services/tournament-change-notifier.service';
+import { TournamentPeopleNotifierService } from '../tournaments/services/tournament-people-notifier.service';
 import { PointsService } from '../points/points.service';
 import { FakeCategoryDb, Row } from './testing/fake-category-db';
 
@@ -35,6 +36,7 @@ async function buildService(db: FakeCategoryDb) {
       },
       { provide: ScheduleService, useValue: {} },
       { provide: TournamentChangeNotifierService, useValue: {} },
+      { provide: TournamentPeopleNotifierService, useValue: {} },
       { provide: PointsService, useValue: {} },
     ],
   }).compile();

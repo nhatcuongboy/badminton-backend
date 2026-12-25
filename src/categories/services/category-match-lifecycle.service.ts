@@ -6,6 +6,7 @@ import {
 import { MatchStatus, Prisma, ScheduleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScheduleService } from '../../tournaments/services/schedule.service';
+import { TournamentPeopleNotifierService } from '../../tournaments/services/tournament-people-notifier.service';
 import { PointsService } from '../../points/points.service';
 import { TournamentEventType } from '../../tournaments/realtime/tournaments.gateway';
 import { EndCategoryMatchDto } from '../dto/end-category-match.dto';
@@ -27,7 +28,8 @@ export class CategoryMatchLifecycleService {
     private liveScoring: CategoryLiveScoringService,
     private progression: CategoryBracketProgressionService,
     private scheduleService: ScheduleService,
-    private pointsService: PointsService
+    private pointsService: PointsService,
+    private peopleNotifier: TournamentPeopleNotifierService
   ) {}
 
   /** Assign a tournament umpire as the referee for a match (host/admin only). */
@@ -62,11 +64,17 @@ export class CategoryMatchLifecycleService {
       updated,
       TournamentEventType.TOURNAMENT_MATCH_REFEREE_ASSIGNED
     );
+    void this.peopleNotifier.refereeChanged(
+      match,
+      refereeId,
+      match.category.tournamentId,
+      userId
+    );
     return updated;
   }
 
   async unassignReferee(matchId: string, userId: string, role?: string) {
-    await this.categoryAccess.getMatchWithOwnership(
+    const match = await this.categoryAccess.getMatchWithOwnership(
       matchId,
       userId,
       role,
@@ -80,6 +88,12 @@ export class CategoryMatchLifecycleService {
     this.liveScoring.broadcastMatch(
       updated,
       TournamentEventType.TOURNAMENT_MATCH_REFEREE_ASSIGNED
+    );
+    void this.peopleNotifier.refereeChanged(
+      match,
+      null,
+      match.category.tournamentId,
+      userId
     );
     return updated;
   }

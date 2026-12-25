@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ClubStatus, ClubOperationalStatus, Role } from '@prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { ClubAccessService } from './club-access.service';
+import { ClubChangeNotifierService } from './club-change-notifier.service';
 
 /** Admin review of new clubs and operational status changes. */
 @Injectable()
@@ -15,7 +16,8 @@ export class ClubModerationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
-    private readonly clubAccess: ClubAccessService
+    private readonly clubAccess: ClubAccessService,
+    private readonly changeNotifier: ClubChangeNotifierService
   ) {}
 
   async getPendingClubs() {
@@ -144,10 +146,14 @@ export class ClubModerationService {
       throw new BadRequestException('A dissolved club cannot be reactivated');
     }
 
-    return this.prisma.club.update({
+    const updated = await this.prisma.club.update({
       where: { id: clubId },
       data: { operationalStatus },
     });
+    if (club) {
+      void this.changeNotifier.statusChanged(club, operationalStatus, userId);
+    }
+    return updated;
   }
 
   /** The club's "Hiện nhãn hoạt động" switch; any club manager. */

@@ -11,6 +11,7 @@ import {
 } from '../dto/create-tournament-player.dto';
 import { SaveTournamentPairDto } from '../dto/tournament-pair.dto';
 import { TournamentAccessService } from '../../common/tournament-access/tournament-access.service';
+import { TournamentPeopleNotifierService } from './tournament-people-notifier.service';
 import { TournamentCommonService } from './tournament-common.service';
 import { validateBulkTournamentPlayerRows } from '../utils/tournament-player-import.util';
 import { CategoryType } from '@prisma/client';
@@ -21,7 +22,8 @@ export class TournamentParticipantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: TournamentAccessService,
-    private readonly common: TournamentCommonService
+    private readonly common: TournamentCommonService,
+    private readonly peopleNotifier: TournamentPeopleNotifierService
   ) {}
 
   async getPlayers(tournamentId: string) {
@@ -57,7 +59,7 @@ export class TournamentParticipantsService {
       throw new BadRequestException('Player name is required');
     }
 
-    return this.prisma.tournamentPlayer.create({
+    const player = await this.prisma.tournamentPlayer.create({
       data: {
         tournamentId,
         name: dto.name,
@@ -70,6 +72,10 @@ export class TournamentParticipantsService {
         userId: dto.userId,
       },
     });
+    if (dto.userId) {
+      void this.peopleNotifier.playerAdded(tournamentId, dto.userId, userId);
+    }
+    return player;
   }
 
   async previewBulkPlayers(
@@ -205,10 +211,19 @@ export class TournamentParticipantsService {
       scope: 'PARTICIPANTS',
     });
 
-    return this.prisma.tournamentPlayer.update({
+    const updated = await this.prisma.tournamentPlayer.update({
       where: { id },
       data: dto,
     });
+    // A name typed in earlier is now linked to an account.
+    if (dto.userId && dto.userId !== player.userId) {
+      void this.peopleNotifier.playerAdded(
+        player.tournamentId,
+        dto.userId,
+        userId
+      );
+    }
+    return updated;
   }
 
   async deletePlayer(id: string, userId: string, role?: string) {
