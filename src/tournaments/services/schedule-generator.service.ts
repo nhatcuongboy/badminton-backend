@@ -9,6 +9,7 @@ import { MatchStatus } from '@prisma/client';
 import { GenerateScheduleDto } from '../dto/schedule-generation.dto';
 import { UpdateMatchAssignmentDto } from '../dto/update-match-assignment.dto';
 import { ScheduleValidationService } from './schedule-validation.service';
+import { TournamentChangeNotifierService } from './tournament-change-notifier.service';
 import {
   ScheduleAlgorithmService,
   MatchForScheduling,
@@ -97,7 +98,8 @@ export class ScheduleGeneratorService {
   constructor(
     private prisma: PrismaService,
     private validationService: ScheduleValidationService,
-    private algorithmService: ScheduleAlgorithmService
+    private algorithmService: ScheduleAlgorithmService,
+    private changeNotifier: TournamentChangeNotifierService
   ) {}
 
   private get generatedScheduleModel(): GeneratedScheduleDelegate {
@@ -679,9 +681,14 @@ export class ScheduleGeneratorService {
           ...assignmentOps,
         ];
 
+    const notifyMatchesMoved = await this.changeNotifier.prepareMatches(
+      [...assignedIds],
+      userId
+    );
     try {
       // Save all assignments (and any clear) in a single transaction.
       await this.prisma.$transaction(ops);
+      void notifyMatchesMoved();
 
       // Delete the generated schedule
       await this.generatedScheduleModel.delete({

@@ -18,7 +18,8 @@ import { VenueCourtsService } from '../venue-courts.service';
 import { readRentalSegments } from '../rental-segments';
 import { VenueRentalPaymentsService } from '../venue-rental-payments.service';
 import { VenueRentalCoreService } from './venue-rental-core.service';
-import { PENDING_HOLD_HOURS } from '../venue-rental.constants';
+import { storedPushText } from '../../notifications/push-localization';
+import { PENDING_HOLD_HOURS, RentalWithVenue } from '../venue-rental.constants';
 
 /** Creating rentals (player requests and manual bookings) and court reallocation. */
 @Injectable()
@@ -308,6 +309,43 @@ export class VenueRentalBookingService {
       );
       return allocated;
     });
-    return { courtIds, rental: await this.core.getRequest(id) };
+    const rental = await this.core.getRequest(id);
+    const isSameCourts =
+      courtIds.length === previousCourtIds.length &&
+      courtIds.every((courtId) => previousCourtIds.includes(courtId));
+    if (!isSameCourts) await this.notifyCourtsChanged(rental, userId);
+    return { courtIds, rental };
+  }
+
+  /** The renter would otherwise walk up to the wrong court. */
+  private async notifyCourtsChanged(rental: RentalWithVenue, actorId: string) {
+    if (rental.requesterId === actorId || !rental.confirmedStartTime) return;
+    const startTime = new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: rental.venue.timezone,
+    }).format(rental.confirmedStartTime);
+    const params = {
+      venueName: rental.venue.name,
+      startTime,
+      courtName: rental.courtAllocations
+        .map((allocation) => allocation.court.name)
+        .join(', '),
+    };
+    const { title, message } = storedPushText({
+      action: 'rental_courts_changed',
+      ...params,
+    });
+    await this.core.notifyRequester(
+      rental.requesterId,
+      title,
+      message,
+      rental.id,
+      `request:${rental.id}:courts-changed:${Date.now()}`,
+      'rental_courts_changed',
+      params
+    );
   }
 }

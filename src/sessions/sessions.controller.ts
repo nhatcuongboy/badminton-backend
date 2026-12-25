@@ -560,7 +560,7 @@ export class SessionsController {
       user.role,
       'COURTS'
     );
-    return this.sessionsService.start(id);
+    return this.sessionsService.start(id, user.userId);
   }
 
   @Post(':id/end')
@@ -603,7 +603,8 @@ export class SessionsController {
     );
     return this.sessionsService.updateBulkStatus(
       updateBulkStatusDto.sessionIds,
-      updateBulkStatusDto.status
+      updateBulkStatusDto.status,
+      user.userId
     );
   }
 
@@ -632,7 +633,11 @@ export class SessionsController {
     @CurrentUser() user: { userId: string; role: string }
   ) {
     await this.sessionAccess.assertSessionHost(id, user.userId, user.role);
-    return this.sessionsService.updateStatus(id, updateStatusDto.status);
+    return this.sessionsService.updateStatus(
+      id,
+      updateStatusDto.status,
+      user.userId
+    );
   }
 
   @Get(':id/players')

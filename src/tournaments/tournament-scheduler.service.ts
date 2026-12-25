@@ -6,6 +6,7 @@ import {
   TournamentsGateway,
 } from './realtime/tournaments.gateway';
 import { getVietnamTodayDate } from './tournament-date';
+import { TournamentCancellationNotifierService } from './services/tournament-cancellation-notifier.service';
 
 @Injectable()
 export class TournamentSchedulerService {
@@ -13,7 +14,8 @@ export class TournamentSchedulerService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly gateway: TournamentsGateway
+    private readonly gateway: TournamentsGateway,
+    private readonly cancellationNotifier: TournamentCancellationNotifierService
   ) {}
 
   /** Cancel tournaments that reached the day after endDate without starting. */
@@ -24,7 +26,7 @@ export class TournamentSchedulerService {
     try {
       const expired = await this.prisma.tournament.findMany({
         where: { status: 'PREPARING', endDate: { lt: today } },
-        select: { id: true },
+        select: { id: true, name: true, status: true },
       });
 
       for (const tournament of expired) {
@@ -43,6 +45,12 @@ export class TournamentSchedulerService {
           TournamentEventType.TOURNAMENT_ENDED,
           { status: 'CANCELLED', reason: 'expired_without_starting' }
         );
+        // `tournament` still holds the status it had before.
+        const notify = await this.cancellationNotifier.prepare(
+          tournament,
+          null
+        );
+        await notify();
       }
 
       if (expired.length > 0) {

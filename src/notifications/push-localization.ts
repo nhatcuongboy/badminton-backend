@@ -119,6 +119,8 @@ function extractParams(
     'feedbackTitle',
     'adminNote',
     'cancelledManually',
+    'cancelledAutomatically',
+    'startTime',
     'isOwner',
     'note',
     'hostNotes',
@@ -149,6 +151,10 @@ function extractParams(
   for (const key of ['count', 'totalPoints']) {
     const value = data[key];
     if (typeof value === 'number') params[key] = String(Math.round(value));
+    // Rental series send theirs as text.
+    else if (typeof value === 'string' && /^\d+$/.test(value)) {
+      params[key] = value;
+    }
   }
   if (typeof data.tier === 'string') {
     params.tier = TIER_NAMES[data.tier]?.[locale] ?? data.tier;

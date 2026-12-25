@@ -667,6 +667,39 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       en: '"{tournamentName}" has been cancelled.',
       zh: '“{tournamentName}”已取消。',
     },
+    // The scheduler, once the end date passed without a start.
+    messageWhen: {
+      param: 'cancelledAutomatically',
+      message: {
+        vi: 'Giải "{tournamentName}" đã tự động huỷ vì qua ngày kết thúc mà chưa bắt đầu.',
+        en: '"{tournamentName}" was cancelled automatically: its end date passed before it started.',
+        zh: '“{tournamentName}”已过结束日期仍未开始，已自动取消。',
+      },
+    },
+  },
+  tournament_details_changed: {
+    title: {
+      vi: 'Giải đấu đã thay đổi',
+      en: 'Tournament updated',
+      zh: '赛事信息已变更',
+    },
+    message: {
+      vi: 'Giải "{tournamentName}" vừa đổi ngày hoặc địa điểm. Mở giải để xem lại.',
+      en: 'The dates or place of "{tournamentName}" have changed. Open it to check.',
+      zh: '“{tournamentName}”的日期或地点已变更，请打开查看。',
+    },
+  },
+  tournament_schedule_changed: {
+    title: {
+      vi: 'Lịch thi đấu đã cập nhật',
+      en: 'Match schedule updated',
+      zh: '比赛日程已更新',
+    },
+    message: {
+      vi: 'Lịch thi đấu của bạn ở giải "{tournamentName}" vừa được cập nhật. Mở giải để xem lại.',
+      en: 'Your match schedule in "{tournamentName}" was updated. Open it to check.',
+      zh: '您在“{tournamentName}”的比赛日程已更新，请打开查看。',
+    },
   },
   venue_manager_removed: {
     title: {
@@ -1014,6 +1047,18 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       vi: 'Bạn có lịch thuê sân "{venueName}" lúc {startTime}.',
       en: 'You have "{venueName}" booked at {startTime}.',
       zh: '你在“{venueName}”的预订时间是 {startTime}。',
+    },
+  },
+  rental_courts_changed: {
+    title: {
+      vi: 'Sân của bạn đã được đổi',
+      en: 'Your courts have changed',
+      zh: '您的场地已调整',
+    },
+    message: {
+      vi: 'Lịch thuê tại "{venueName}" lúc {startTime} chuyển sang {courtName}.',
+      en: 'Your booking at "{venueName}" at {startTime} moved to {courtName}.',
+      zh: '您在“{venueName}”{startTime} 的预订已调整至 {courtName}。',
     },
   },
   rental_reschedule_proposed: {

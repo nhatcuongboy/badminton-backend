@@ -65,9 +65,8 @@ export class TournamentRegistrationNotifier {
     approved: boolean,
     response?: string | null
   ): Promise<void> {
-    const recipients = approved
-      ? [ctx.requesterId, ...ctx.partnerUserIds]
-      : [ctx.requesterId];
+    // Partners were told they had been entered, so they hear either outcome.
+    const recipients = [ctx.requesterId, ...ctx.partnerUserIds];
     const title = approved
       ? 'Tournament registration approved'
       : 'Tournament registration rejected';
