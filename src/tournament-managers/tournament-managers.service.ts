@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
+import { TournamentPeopleNotifierService } from '../tournaments/services/tournament-people-notifier.service';
 import { CreateTournamentManagerDto } from './dto/create-tournament-manager.dto';
 import { UpdateTournamentManagerDto } from './dto/update-tournament-manager.dto';
 
@@ -20,7 +21,8 @@ const managerInclude = {
 export class TournamentManagersService {
   constructor(
     private prisma: PrismaService,
-    private access: TournamentAccessService
+    private access: TournamentAccessService,
+    private peopleNotifier: TournamentPeopleNotifierService
   ) {}
 
   private async assertHostOrAdmin(
@@ -73,7 +75,7 @@ export class TournamentManagersService {
       );
     }
 
-    return this.prisma.tournamentManager.create({
+    const manager = await this.prisma.tournamentManager.create({
       data: {
         tournamentId,
         userId: dto.userId,
@@ -82,6 +84,8 @@ export class TournamentManagersService {
       },
       include: managerInclude,
     });
+    void this.peopleNotifier.managerAdded(tournamentId, dto.userId, userId);
+    return manager;
   }
 
   async updatePermissions(
@@ -119,6 +123,7 @@ export class TournamentManagersService {
     if (!existing) throw new NotFoundException('Manager not found');
 
     await this.prisma.tournamentManager.delete({ where: { id: existing.id } });
+    void this.peopleNotifier.managerRemoved(tournamentId, targetUserId, userId);
     return { id: existing.id };
   }
 }

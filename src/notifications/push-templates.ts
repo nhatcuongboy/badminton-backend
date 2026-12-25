@@ -135,6 +135,66 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       zh: '你在俱乐部 "{clubName}" 中的角色已变更为 {roleName}。',
     },
   },
+  club_member_added: {
+    title: {
+      vi: 'Bạn được thêm vào CLB',
+      en: 'You were added to a club',
+      zh: '你已被加入俱乐部',
+    },
+    message: {
+      vi: 'Bạn đã là thành viên của CLB "{clubName}".',
+      en: 'You are now a member of club "{clubName}".',
+      zh: '你已成为俱乐部“{clubName}”的成员。',
+    },
+  },
+  club_leader_assigned: {
+    title: {
+      vi: 'Bạn là trưởng nhóm CLB',
+      en: 'You now lead a club',
+      zh: '你已成为俱乐部负责人',
+    },
+    message: {
+      vi: 'Bạn được chuyển quyền trưởng nhóm của CLB "{clubName}".',
+      en: 'You were made the leader of club "{clubName}".',
+      zh: '俱乐部“{clubName}”的负责人已转交给你。',
+    },
+  },
+  club_paused: {
+    title: {
+      vi: 'CLB tạm ngưng hoạt động',
+      en: 'Club paused',
+      zh: '俱乐部已暂停活动',
+    },
+    message: {
+      vi: 'CLB "{clubName}" đã tạm ngưng hoạt động.',
+      en: 'Club "{clubName}" has paused its activities.',
+      zh: '俱乐部“{clubName}”已暂停活动。',
+    },
+  },
+  club_dissolved: {
+    title: {
+      vi: 'CLB đã giải thể',
+      en: 'Club dissolved',
+      zh: '俱乐部已解散',
+    },
+    message: {
+      vi: 'CLB "{clubName}" đã giải thể.',
+      en: 'Club "{clubName}" has been dissolved.',
+      zh: '俱乐部“{clubName}”已解散。',
+    },
+  },
+  club_deleted: {
+    title: {
+      vi: 'CLB đã bị xoá',
+      en: 'Club deleted',
+      zh: '俱乐部已删除',
+    },
+    message: {
+      vi: 'CLB "{clubName}" đã bị xoá.',
+      en: 'Club "{clubName}" has been deleted.',
+      zh: '俱乐部“{clubName}”已被删除。',
+    },
+  },
   club_member_removed: {
     title: {
       vi: 'Thông báo rời CLB',
@@ -526,6 +586,78 @@ export const PUSH_TEMPLATES: Record<string, PushTemplate> = {
       vi: '{requesterName} đăng ký cùng bạn nội dung {categoryName} ở giải "{tournamentName}".',
       en: '{requesterName} registered with you for {categoryName} in "{tournamentName}".',
       zh: '{requesterName} 与你一起报名了“{tournamentName}”的 {categoryName}。',
+    },
+  },
+  tournament_registration_withdrawn: {
+    title: {
+      vi: 'Đơn đăng ký giải đã được huỷ',
+      en: 'Tournament registration withdrawn',
+      zh: '赛事报名已撤回',
+    },
+    message: {
+      vi: '{requesterName} đã huỷ đơn đăng ký {categoryName} ở giải "{tournamentName}".',
+      en: '{requesterName} withdrew the registration for {categoryName} in "{tournamentName}".',
+      zh: '{requesterName} 已撤回“{tournamentName}”的 {categoryName} 报名。',
+    },
+  },
+  tournament_manager_added: {
+    title: {
+      vi: 'Bạn được thêm làm quản lý giải',
+      en: 'You are now a tournament manager',
+      zh: '你已成为赛事管理员',
+    },
+    message: {
+      vi: 'Bạn có thể cùng quản lý giải "{tournamentName}".',
+      en: 'You can now help manage "{tournamentName}".',
+      zh: '你现在可以协助管理“{tournamentName}”。',
+    },
+  },
+  tournament_manager_removed: {
+    title: {
+      vi: 'Bạn không còn quản lý giải',
+      en: 'You no longer manage a tournament',
+      zh: '你已不再是赛事管理员',
+    },
+    message: {
+      vi: 'Bạn đã được gỡ khỏi vai trò quản lý giải "{tournamentName}".',
+      en: 'You were removed as a manager of "{tournamentName}".',
+      zh: '你已被移除“{tournamentName}”的管理员身份。',
+    },
+  },
+  tournament_player_added: {
+    title: {
+      vi: 'Bạn được thêm vào giải đấu',
+      en: 'You were added to a tournament',
+      zh: '你已被加入赛事',
+    },
+    message: {
+      vi: 'Ban tổ chức đã thêm bạn vào giải "{tournamentName}".',
+      en: 'The organizer added you to "{tournamentName}".',
+      zh: '主办方已将你加入“{tournamentName}”。',
+    },
+  },
+  tournament_referee_assigned: {
+    title: {
+      vi: 'Bạn được phân công làm trọng tài',
+      en: 'You were assigned as a referee',
+      zh: '你被指派为裁判',
+    },
+    message: {
+      vi: 'Bạn có trận cần làm trọng tài ở giải "{tournamentName}". Mở giải để xem lịch.',
+      en: 'You have a match to referee in "{tournamentName}". Open it to see the schedule.',
+      zh: '你在“{tournamentName}”有需要执裁的比赛，请打开查看日程。',
+    },
+  },
+  tournament_referee_unassigned: {
+    title: {
+      vi: 'Phân công trọng tài đã thay đổi',
+      en: 'Your referee assignment changed',
+      zh: '裁判安排已变更',
+    },
+    message: {
+      vi: 'Bạn không còn làm trọng tài một trận ở giải "{tournamentName}". Mở giải để xem lịch.',
+      en: 'You no longer referee one of your matches in "{tournamentName}". Open it to see the schedule.',
+      zh: '你不再执裁“{tournamentName}”的一场比赛，请打开查看日程。',
     },
   },
   tournament_registration_approved: {

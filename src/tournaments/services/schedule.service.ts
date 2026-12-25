@@ -10,6 +10,7 @@ import {
   MatchStatus,
   ScheduleType,
   Prisma,
+  NotificationType,
 } from '@prisma/client';
 import {
   CourtAvailability,
@@ -24,6 +25,7 @@ import {
   TournamentEventType,
 } from '../realtime/tournaments.gateway';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { storedPushText } from '../../notifications/push-localization';
 
 @Injectable()
 export class ScheduleService {
@@ -530,7 +532,7 @@ export class ScheduleService {
     ]);
 
     this.notifyScheduleChanged(tournamentId);
-    void this.notifyMatchParticipants(nextMatch, availableCourt);
+    void this.notifyMatchParticipants(tournamentId, nextMatch, availableCourt);
     return {
       success: true,
       matchId: nextMatch.id,
@@ -540,10 +542,11 @@ export class ScheduleService {
   }
 
   /**
-   * Push a court-call notification to all registered users in a match.
+   * Notify all registered users in a match that it was called to a court.
    * Fire-and-forget: scheduling must not fail the HTTP response.
    */
   private async notifyMatchParticipants(
+    tournamentId: string,
     match: {
       id: string;
       participants: { categoryRegistrationId: string }[];
@@ -588,17 +591,29 @@ export class ScheduleService {
       const targetUserIds = [...userIds];
       if (targetUserIds.length === 0) return;
 
-      await this.notificationsService.sendPushNotification(targetUserIds, {
-        id: `tournament-match-call-${match.id}`,
-        type: 'TOURNAMENT',
-        title: 'Đến lượt bạn thi đấu!',
-        message: `Trận đấu của bạn đã được xếp vào ${courtName}. Vui lòng chuẩn bị ra sân!`,
-        data: {
-          action: 'tournament_match_calling',
-          matchId: match.id,
-          courtName,
-        },
-      });
+      const data = {
+        action: 'tournament_match_calling',
+        tournamentId,
+        matchId: match.id,
+        courtName,
+      };
+      const { title, message } = storedPushText(data);
+      // Called again (another court) refreshes the same row and pushes again.
+      await Promise.allSettled(
+        targetUserIds.map((userId) =>
+          this.notificationsService.createForUser(
+            userId,
+            NotificationType.TOURNAMENT,
+            title,
+            message,
+            data,
+            {
+              dedupeKey: `tournament-match:${match.id}:call:user:${userId}`,
+              conflictMode: 'COALESCE',
+            }
+          )
+        )
+      );
     } catch {
       // Notifications are best-effort; never fail the auto-assign.
     }

@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { ClubAccessService } from './club-access.service';
+import { ClubChangeNotifierService } from './club-change-notifier.service';
 import { ClubMemberBadgesService } from './club-member-badges.service';
 import { toClubMemberActivityDto } from '../utils/club-member-activity.dto';
 
@@ -25,7 +26,8 @@ export class ClubMembersService {
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
     private readonly clubAccess: ClubAccessService,
-    private readonly memberBadges: ClubMemberBadgesService
+    private readonly memberBadges: ClubMemberBadgesService,
+    private readonly changeNotifier: ClubChangeNotifierService
   ) {}
 
   /**
@@ -128,6 +130,8 @@ export class ClubMembersService {
     const club = await this.prisma.club.findUniqueOrThrow({
       where: { id: clubId },
       select: {
+        id: true,
+        name: true,
         maxMembers: true,
         _count: {
           select: { members: { where: { status: MemberStatus.ACTIVE } } },
@@ -138,7 +142,7 @@ export class ClubMembersService {
       throw new BadRequestException('This club has reached maximum capacity');
     }
 
-    return this.prisma.clubMember.create({
+    const member = await this.prisma.clubMember.create({
       data: {
         clubId,
         userId,
@@ -155,6 +159,8 @@ export class ClubMembersService {
         },
       },
     });
+    void this.changeNotifier.memberAdded(club, userId, hostId);
+    return member;
   }
 
   /**

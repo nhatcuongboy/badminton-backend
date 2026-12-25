@@ -14,6 +14,7 @@ import {
 import { TournamentAccessService } from '../common/tournament-access/tournament-access.service';
 import { ScheduleService } from '../tournaments/services/schedule.service';
 import { TournamentChangeNotifierService } from '../tournaments/services/tournament-change-notifier.service';
+import { TournamentPeopleNotifierService } from '../tournaments/services/tournament-people-notifier.service';
 import { PointsService } from '../points/points.service';
 
 /**
@@ -140,6 +141,7 @@ async function setup(match: Row, hasManageAccess = true) {
       { provide: TournamentAccessService, useValue: access },
       { provide: ScheduleService, useValue: {} },
       { provide: TournamentChangeNotifierService, useValue: {} },
+      { provide: TournamentPeopleNotifierService, useValue: {} },
       { provide: PointsService, useValue: {} },
     ],
   }).compile();

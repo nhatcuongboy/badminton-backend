@@ -31,6 +31,7 @@ import { ClubFeesService } from './services/club-fees.service';
 import { ClubAnnouncementsService } from './services/club-announcements.service';
 import { ClubModerationService } from './services/club-moderation.service';
 import { ClubMemberBadgesService } from './services/club-member-badges.service';
+import { ClubChangeNotifierService } from './services/club-change-notifier.service';
 import { ClubBadgeAwardsService } from './services/club-badge-awards.service';
 
 /**
@@ -54,7 +55,8 @@ export class ClubsService {
     private readonly announcements: ClubAnnouncementsService,
     private readonly moderation: ClubModerationService,
     private readonly memberBadges: ClubMemberBadgesService,
-    private readonly badgeAwards: ClubBadgeAwardsService
+    private readonly badgeAwards: ClubBadgeAwardsService,
+    private readonly changeNotifier: ClubChangeNotifierService
   ) {}
 
   private stripHtmlTags(html: string | null | undefined): string {
@@ -463,6 +465,7 @@ export class ClubsService {
         });
       });
 
+      this.notifyNewLeader(club, updatedClub, userId);
       await this.postClubUpdateActivity(club, updatedClub, dto, userId);
 
       return updatedClub;
@@ -539,6 +542,7 @@ export class ClubsService {
       },
     });
 
+    this.notifyNewLeader(club, updatedClub, userId);
     await this.postClubUpdateActivity(club, updatedClub, dto, userId);
 
     return updatedClub;
@@ -596,6 +600,15 @@ export class ClubsService {
       select: { id: true },
     });
     if (!user) throw new NotFoundException('User not found');
+  }
+
+  private notifyNewLeader(
+    before: { hostId: string },
+    after: { id: string; name: string; hostId: string },
+    actorId: string
+  ) {
+    if (after.hostId === before.hostId) return;
+    void this.changeNotifier.leaderAssigned(after, after.hostId, actorId);
   }
 
   /**
@@ -670,6 +683,10 @@ export class ClubsService {
       throw new NotFoundException('Club not found');
     }
 
+    const notifyDeleted = await this.changeNotifier.prepareDeletion(
+      club,
+      userId
+    );
     await this.prisma.$transaction(async (tx) => {
       await tx.player.updateMany({
         where: { clubId },
@@ -683,6 +700,7 @@ export class ClubsService {
         where: { id: clubId },
       });
     });
+    void notifyDeleted();
 
     return { success: true };
   }
