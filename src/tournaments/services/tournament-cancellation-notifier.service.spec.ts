@@ -4,9 +4,11 @@ import { TournamentCancellationNotifierService } from './tournament-cancellation
 describe('TournamentCancellationNotifierService', () => {
   const players = jest.fn();
   const requests = jest.fn();
+  const findTournament = jest.fn();
   const createManyForUsers = jest.fn();
   const service = new TournamentCancellationNotifierService(
     {
+      tournament: { findUnique: findTournament },
       tournamentPlayer: { findMany: players },
       tournamentRegistrationRequest: { findMany: requests },
     } as never,
@@ -51,6 +53,23 @@ describe('TournamentCancellationNotifierService', () => {
     expect((createManyForUsers.mock.calls[0] as unknown[])[4]).toMatchObject({
       tournamentId: 't1',
     });
+  });
+
+  it('tells organizers too when the scheduler cancelled it', async () => {
+    findTournament.mockResolvedValue({
+      hostId: 'host',
+      managers: [{ userId: 'manager' }],
+    });
+    await (
+      await service.prepare(tournament, null)
+    )();
+
+    const [recipients, , , message] = createManyForUsers.mock
+      .calls[0] as unknown[];
+    expect(recipients).toEqual(['p1', 'host', 'applicant', 'manager']);
+    expect(message).toBe(
+      'Giải "Giải mùa đông" đã tự động huỷ vì qua ngày kết thúc mà chưa bắt đầu.'
+    );
   });
 
   it('stays quiet for a tournament that already ended', async () => {

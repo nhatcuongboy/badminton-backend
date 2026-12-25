@@ -364,7 +364,9 @@ export class PaymentsService {
     await this.syncRemindersForPayment(paymentId);
 
     const payerId = payment.player.userId || payment.registeredByUserId;
-    if (payerId && payerId !== userId) {
+    // Only a real change of status is news; saving an approved one again is not.
+    const isNewlyApproved = payment.status !== PaymentStatus.APPROVED;
+    if (payerId && payerId !== userId && isNewlyApproved) {
       void this.notifications
         .createForUser(
           payerId,
@@ -379,8 +381,9 @@ export class PaymentsService {
             amount: updated.amount,
           },
           {
+            // A later round (resubmitted, then decided again) must notify again.
             dedupeKey: `session:${payment.session.id}:payment:${updated.id}:approved`,
-            conflictMode: 'ONCE',
+            conflictMode: 'COALESCE',
           }
         )
         .catch((error: unknown) => {
@@ -455,7 +458,8 @@ export class PaymentsService {
     await this.syncRemindersForPayment(paymentId);
 
     const payerId = payment.player.userId || payment.registeredByUserId;
-    if (payerId && payerId !== userId) {
+    const isNewlyRejected = payment.status !== PaymentStatus.REJECTED;
+    if (payerId && payerId !== userId && isNewlyRejected) {
       void this.notifications
         .createForUser(
           payerId,
@@ -471,8 +475,9 @@ export class PaymentsService {
             ...(dto.hostNotes ? { hostNotes: dto.hostNotes } : {}),
           },
           {
+            // A later round (resubmitted, then decided again) must notify again.
             dedupeKey: `session:${payment.session.id}:payment:${updated.id}:rejected`,
-            conflictMode: 'ONCE',
+            conflictMode: 'COALESCE',
           }
         )
         .catch((error: unknown) => {

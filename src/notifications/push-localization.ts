@@ -119,6 +119,8 @@ function extractParams(
     'feedbackTitle',
     'adminNote',
     'cancelledManually',
+    'cancelledAutomatically',
+    'startTime',
     'isOwner',
     'note',
     'hostNotes',

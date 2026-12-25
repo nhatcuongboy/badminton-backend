@@ -1,12 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import {
-  NotificationType,
-  TournamentRegistrationStatus,
-  TournamentStatus,
-} from '@prisma/client';
+import { NotificationType, TournamentStatus } from '@prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { storedPushText } from '../../notifications/push-localization';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  distinctIds,
+  tournamentOrganizerIds,
+  tournamentParticipantIds,
+} from './tournament-audience.helper';
 
 /**
  * Tells players and applicants that a tournament will not happen. Best
@@ -26,10 +27,12 @@ export class TournamentCancellationNotifierService {
   /**
    * Call before cancelling or deleting, run the result afterwards: deleting
    * takes the players with it. A tournament that already ended stays silent.
+   * With no `actorId` nobody did this: the scheduler ran out of time, so the
+   * organizers are told as well.
    */
   async prepare(
     tournament: { id: string; name: string; status: TournamentStatus },
-    actorId: string,
+    actorId: string | null,
     { deleted = false } = {}
   ): Promise<() => Promise<void>> {
     let userIds: string[] = [];
@@ -38,7 +41,7 @@ export class TournamentCancellationNotifierService {
       tournament.status !== TournamentStatus.CANCELLED
     ) {
       await this.safely(async () => {
-        userIds = await this.participantIds(tournament.id, actorId);
+        userIds = await this.recipientIds(tournament.id, actorId);
       });
     }
 
@@ -49,6 +52,7 @@ export class TournamentCancellationNotifierService {
           action: 'tournament_cancelled',
           tournamentName: tournament.name,
           ...(!deleted && { tournamentId: tournament.id }),
+          ...(actorId === null && { cancelledAutomatically: 'true' }),
         };
         const { title, message } = storedPushText(data);
         await this.notifications.createManyForUsers(
@@ -61,20 +65,14 @@ export class TournamentCancellationNotifierService {
       });
   }
 
-  private async participantIds(tournamentId: string, actorId: string) {
-    const [players, applicants] = await Promise.all([
-      this.prisma.tournamentPlayer.findMany({
-        where: { tournamentId, userId: { not: null } },
-        select: { userId: true },
-      }),
-      this.prisma.tournamentRegistrationRequest.findMany({
-        where: { tournamentId, status: TournamentRegistrationStatus.PENDING },
-        select: { userId: true },
-      }),
+  private async recipientIds(tournamentId: string, actorId: string | null) {
+    const [participants, organizers] = await Promise.all([
+      tournamentParticipantIds(this.prisma, tournamentId),
+      actorId === null ? tournamentOrganizerIds(this.prisma, tournamentId) : [],
     ]);
-    return [...players, ...applicants]
-      .map((row) => row.userId)
-      .filter((id): id is string => !!id && id !== actorId);
+    return distinctIds([...participants, ...organizers]).filter(
+      (id) => id !== actorId
+    );
   }
 
   private async safely(work: () => Promise<void>) {

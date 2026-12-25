@@ -15,7 +15,8 @@ describe('ScheduleGeneratorService', () => {
     const service = new ScheduleGeneratorService(
       prisma as never,
       validationService as never,
-      algorithmService as never
+      algorithmService as never,
+      {} as never
     );
 
     await expect(

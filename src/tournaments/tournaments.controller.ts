@@ -247,15 +247,24 @@ export class TournamentsController {
   }
 
   @Delete(':id/venues/:venueId')
-  removeVenue(@Param('id') id: string, @Param('venueId') venueId: string) {
-    return this.tournamentsService.removeVenue(id, venueId);
+  removeVenue(
+    @Param('id') id: string,
+    @Param('venueId') venueId: string,
+    @CurrentUser() user: { userId: string }
+  ) {
+    return this.tournamentsService.removeVenue(id, venueId, user.userId);
   }
 
   @Patch(':id/venues/:tournamentVenueId/primary')
   setPrimaryVenue(
     @Param('id') id: string,
-    @Param('tournamentVenueId') tournamentVenueId: string
+    @Param('tournamentVenueId') tournamentVenueId: string,
+    @CurrentUser() user: { userId: string }
   ): Promise<unknown> {
-    return this.tournamentsService.setPrimaryVenue(id, tournamentVenueId);
+    return this.tournamentsService.setPrimaryVenue(
+      id,
+      tournamentVenueId,
+      user.userId
+    );
   }
 }

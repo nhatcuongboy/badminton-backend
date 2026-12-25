@@ -7,7 +7,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { SessionStatus } from '@prisma/client';
 import { SessionsGateway } from '../sessions.gateway';
-import { NotificationsService } from '../../notifications/notifications.service';
+import { SessionChangeNotifierService } from './session-change-notifier.service';
 import { ClubsService } from '../../clubs/clubs.service';
 import { PointsService } from '../../points/points.service';
 
@@ -17,12 +17,12 @@ export class SessionLifecycleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessionsGateway: SessionsGateway,
-    private readonly notificationsService: NotificationsService,
+    private readonly changeNotifier: SessionChangeNotifierService,
     private readonly clubsService: ClubsService,
     private readonly pointsService: PointsService
   ) {}
 
-  async updateBulkStatus(sessionIds: string[], status: string) {
+  async updateBulkStatus(sessionIds: string[], status: string, userId: string) {
     const allowedStatuses: SessionStatus[] = [
       SessionStatus.PREPARING,
       SessionStatus.IN_PROGRESS,
@@ -61,6 +61,11 @@ export class SessionLifecycleService {
           ).map((session) => session.id)
         : [];
 
+    const previous = await this.prisma.session.findMany({
+      where: { id: { in: sessionIds }, status: SessionStatus.PREPARING },
+      select: { id: true, name: true, hostId: true, status: true },
+    });
+
     const { count } = await this.prisma.session.updateMany({
       where: { id: { in: sessionIds } },
       data: { status: status as SessionStatus },
@@ -71,6 +76,13 @@ export class SessionLifecycleService {
     }
 
     sessionIds.forEach((id) => this.sessionsGateway.notifySessionUpdate(id));
+    for (const session of previous) {
+      void this.changeNotifier.statusChanged(
+        session,
+        status as SessionStatus,
+        userId
+      );
+    }
     if (status === SessionStatus.FINISHED) {
       finishingIds.forEach(
         (id) => void this.clubsService.awardActivityBadges(id)
@@ -80,7 +92,7 @@ export class SessionLifecycleService {
     return { count };
   }
 
-  async updateStatus(id: string, status: string) {
+  async updateStatus(id: string, status: string, userId: string) {
     const existingSession = await this.prisma.session.findUnique({
       where: { id },
     });
@@ -125,21 +137,21 @@ export class SessionLifecycleService {
     }
 
     this.sessionsGateway.notifySessionUpdate(id);
+    void this.changeNotifier.statusChanged(
+      existingSession,
+      status as SessionStatus,
+      userId
+    );
     return session;
   }
 
   /**
-   * Cancel a PREPARING session. Notifies all approved players.
+   * Cancel a PREPARING session. Notifies its players, those still waiting for
+   * approval and its co-hosts.
    */
   async cancel(id: string, userId: string, role: string) {
     const existingSession = await this.prisma.session.findUnique({
       where: { id },
-      include: {
-        players: {
-          where: { registrationStatus: 'APPROVED' },
-          select: { id: true, userId: true, name: true },
-        },
-      },
     });
 
     if (!existingSession) {
@@ -179,25 +191,7 @@ export class SessionLifecycleService {
       where: { id },
     });
 
-    // Notify each approved player that the session was cancelled
-    await this.notificationsService.createManyForUsers(
-      existingSession.players.flatMap((player) =>
-        player.userId ? [player.userId] : []
-      ),
-      'SESSION',
-      'Session cancelled',
-      `"${existingSession.name}" has been cancelled.`,
-      {
-        sessionId: id,
-        sessionName: existingSession.name,
-        action: 'session_cancelled',
-        cancelledManually: 'true',
-      },
-      {
-        dedupeKey: (recipientId) =>
-          `session:${id}:cancelled:user:${recipientId}`,
-      }
-    );
+    await this.changeNotifier.cancelled(existingSession, userId);
 
     // Notify session room
     this.sessionsGateway.notifySessionUpdate(id);
@@ -268,7 +262,7 @@ export class SessionLifecycleService {
    * If called at or after scheduledStartTime, the session may already be IN_PROGRESS
    * due to auto-start, in which case this throws "already started".
    */
-  async start(id: string) {
+  async start(id: string, userId?: string) {
     const existingSession = await this.prisma.session.findUnique({
       where: { id },
       include: {
@@ -336,6 +330,7 @@ export class SessionLifecycleService {
     await this.restartWaitClocks(id);
 
     this.sessionsGateway.notifySessionUpdate(id);
+    void this.changeNotifier.started(session, userId);
     return session;
   }
 

@@ -5,6 +5,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { SessionsGateway, SessionEventType } from './sessions.gateway';
 import { SessionsService } from './sessions.service';
 import { SessionAccessService } from '../common/session-access/session-access.service';
+import { SessionChangeNotifierService } from './services/session-change-notifier.service';
+
+/** Long enough to still travel to the court. */
+const PLAYER_REMINDER_LEAD_MS = 60 * 60 * 1000;
+/** Wider than the one-minute cron, so a late or skipped run misses nobody. */
+const PLAYER_REMINDER_WINDOW_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class SessionSchedulerService {
@@ -15,7 +21,8 @@ export class SessionSchedulerService {
     private readonly notificationsService: NotificationsService,
     private readonly sessionsGateway: SessionsGateway,
     private readonly sessionsService: SessionsService,
-    private readonly sessionAccess: SessionAccessService
+    private readonly sessionAccess: SessionAccessService,
+    private readonly changeNotifier: SessionChangeNotifierService
   ) {}
 
   /** Co-hosts running the floor get the host's start and end reminders. */
@@ -60,6 +67,7 @@ export class SessionSchedulerService {
    * 3. End warning (15 min before scheduled end time)
    * 4. Auto-finalize (after grace period expires with no activity)
    * 5. Auto-cancel (sessions still PREPARING after scheduledEndTime)
+   * 6. Player reminder (one hour before scheduled start time)
    */
   @Cron(CronExpression.EVERY_MINUTE)
   async handleSessionLifecycle() {
@@ -67,6 +75,7 @@ export class SessionSchedulerService {
 
     await Promise.allSettled([
       this.sendStartReminders(now),
+      this.sendPlayerStartReminders(now),
       this.autoStartSessions(now),
       this.sendEndWarnings(now),
       this.autoFinalizeSessions(now),
@@ -149,6 +158,39 @@ export class SessionSchedulerService {
       }
     } catch (error) {
       this.logger.error('[StartReminder] Error sending start reminders', error);
+    }
+  }
+
+  /** Reminds approved players while they still have time to get there. */
+  private async sendPlayerStartReminders(now: Date) {
+    try {
+      const latest = new Date(now.getTime() + PLAYER_REMINDER_LEAD_MS);
+      const earliest = new Date(latest.getTime() - PLAYER_REMINDER_WINDOW_MS);
+      const sessions = await this.prisma.session.findMany({
+        where: {
+          status: 'PREPARING',
+          isCrawled: false,
+          scheduledStartTime: { gt: earliest, lte: latest },
+        },
+        select: {
+          id: true,
+          name: true,
+          hostId: true,
+          scheduledStartTime: true,
+        },
+      });
+      for (const session of sessions) {
+        if (!session.scheduledStartTime) continue;
+        await this.changeNotifier.startingSoon(
+          session,
+          session.scheduledStartTime
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        '[PlayerReminder] Error sending player reminders',
+        error
+      );
     }
   }
 
@@ -388,7 +430,7 @@ export class SessionSchedulerService {
    * Auto-cancel sessions that are still PREPARING after their scheduledEndTime.
    * This handles sessions that were never started (and could not be auto-started
    * because scheduledEndTime had already passed when the scheduler ran).
-   * Notifies host and all approved players.
+   * Notifies the host, co-hosts, players and pending applicants.
    */
   private async autoCancelSessions(now: Date) {
     try {
@@ -400,10 +442,6 @@ export class SessionSchedulerService {
         },
         include: {
           host: { select: { id: true, name: true } },
-          players: {
-            where: { registrationStatus: 'APPROVED', userId: { not: null } },
-            select: { id: true, userId: true, name: true },
-          },
         },
       });
 
@@ -436,26 +474,7 @@ export class SessionSchedulerService {
             }
           );
 
-          // Notify all approved players (skip host to avoid duplicate)
-          await this.notificationsService.createManyForUsers(
-            session.players
-              .filter(
-                (player) => player.userId && player.userId !== session.hostId
-              )
-              .map((player) => player.userId!),
-            'SESSION',
-            'Session cancelled',
-            `"${session.name}" has been cancelled.`,
-            {
-              sessionId: session.id,
-              sessionName: session.name,
-              action: 'session_cancelled',
-            },
-            {
-              dedupeKey: (userId) =>
-                `session:${session.id}:cancelled:user:${userId}`,
-            }
-          );
+          await this.changeNotifier.cancelledAutomatically(session);
 
           // Notify session room
           this.sessionsGateway.notifyEvent(

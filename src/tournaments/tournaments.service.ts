@@ -33,6 +33,7 @@ import { TournamentParticipantsService } from './services/tournament-participant
  * callers keep one entry point and an unchanged API.
  */
 import { TournamentCancellationNotifierService } from './services/tournament-cancellation-notifier.service';
+import { TournamentChangeNotifierService } from './services/tournament-change-notifier.service';
 @Injectable()
 export class TournamentsService {
   constructor(
@@ -47,7 +48,8 @@ export class TournamentsService {
     private readonly duplication: TournamentDuplicationService,
     private readonly venues: TournamentVenuesService,
     private readonly participants: TournamentParticipantsService,
-    private readonly cancellationNotifier: TournamentCancellationNotifierService
+    private readonly cancellationNotifier: TournamentCancellationNotifierService,
+    private readonly changeNotifier: TournamentChangeNotifierService
   ) {}
 
   async create(dto: CreateTournamentDto, hostId: string) {
@@ -353,6 +355,7 @@ export class TournamentsService {
       await this.assertNoIncompleteTeamRegistrations(id);
     }
 
+    const notifyMoved = await this.changeNotifier.prepareDetails(id, userId);
     const tournament = await this.prisma.$transaction(async (tx) => {
       // TournamentVenue is the source of truth for the venue list; keep it in
       // sync when the primary venue pointer is set through this endpoint.
@@ -408,6 +411,8 @@ export class TournamentsService {
         },
       });
     });
+
+    void notifyMoved();
 
     // Keep the live queue consistent when the schedule type changes.
     if (dto.scheduleType !== undefined) {
@@ -602,14 +607,35 @@ export class TournamentsService {
     return this.venues.addVenue(...args);
   }
 
-  setPrimaryVenue(
-    ...args: Parameters<TournamentVenuesService['setPrimaryVenue']>
+  async setPrimaryVenue(
+    tournamentId: string,
+    tournamentVenueId: string,
+    actorId?: string
   ) {
-    return this.venues.setPrimaryVenue(...args);
+    const notifyMoved = await this.changeNotifier.prepareDetails(
+      tournamentId,
+      actorId
+    );
+    const venue = await this.venues.setPrimaryVenue(
+      tournamentId,
+      tournamentVenueId
+    );
+    void notifyMoved();
+    return venue;
   }
 
-  removeVenue(...args: Parameters<TournamentVenuesService['removeVenue']>) {
-    return this.venues.removeVenue(...args);
+  async removeVenue(
+    tournamentId: string,
+    venueOrRecordId: string,
+    actorId?: string
+  ) {
+    const notifyMoved = await this.changeNotifier.prepareDetails(
+      tournamentId,
+      actorId
+    );
+    const result = await this.venues.removeVenue(tournamentId, venueOrRecordId);
+    void notifyMoved();
+    return result;
   }
 
   // ---- TournamentParticipantsService
